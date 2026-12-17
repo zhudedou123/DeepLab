@@ -1,0 +1,1476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>训练实验 · DeepLab</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="logo"><span class="dot"></span>DeepLab 深度学习实验平台</div>
+  <nav>
+    <a href="index.html">首页</a>
+    <a href="lab.html">训练实验</a>
+    <a href="history.html">实验历史</a>
+    <a href="compare.html">对比实验</a>
+    <a href="pretrained.html">预训练模型</a>
+  </nav>
+  <div class="spacer"></div>
+  <div class="env">实验配置</div>
+</div>
+
+<div class="page">
+  <h2 class="page-title">训练实验配置</h2>
+  <p class="page-sub">按 4 个步骤配置实验：选数据集 → 搭模型 → 调超参数 → 选指标，然后开始训练。</p>
+
+  <div class="mode-bar" id="modeBar">
+    <span class="mode-label">实验模式</span>
+    <button class="mode-btn active" id="modeSingle" data-mode="single">单实验</button>
+    <button class="mode-btn" id="modeCompare" data-mode="compare">对比实验（A/B 先后训练）</button>
+    <span class="small muted" id="modeHint">单实验：配置一个模型，训练完直接看结果。</span>
+  </div>
+
+  <div class="grid-2" style="grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items:start;">
+    <div>
+      <!-- 步骤 1 -->
+      <div class="card mb-14">
+        <h3><span class="num">1</span>选择数据集 <span class="small muted" style="font-weight:400;" id="dsCount"></span></h3>
+        <div class="ds-search-row">
+          <input class="ds-search" id="dsSearch" type="text" placeholder="按名字或标签搜索数据集，例如：MNIST / 数字 / 入门">
+          <button class="btn ghost small hidden" id="btnClearSearch">清空</button>
+        </div>
+        <div class="ds-tagrow" id="dsTagRow"></div>
+        <div class="grid-2" id="datasetGrid"><div class="muted small">加载中…</div></div>
+        <div class="muted small hidden" id="dsEmpty" style="margin-top:10px;">没有找到匹配的数据集，换个关键词或标签试试。</div>
+        <div id="dsInfo" class="mt-16"></div>
+      </div>
+      <!-- 对比实验：A / B 两个实验的切换页签（只在对比模式下显示） -->
+      <div class="cmp-tabs hidden" id="cmpTabs">
+        <button class="cmp-tab" type="button" data-side="a">
+          <span class="cmp-tag a">A</span>
+          <span class="cmp-tab-main"><b>实验 A</b><span class="cmp-tab-sum" id="cmpSumA">未配置</span></span>
+          <span class="cmp-tab-edit">编辑</span>
+        </button>
+        <button class="cmp-tab" type="button" data-side="b">
+          <span class="cmp-tag b">B</span>
+          <span class="cmp-tab-main"><b>实验 B</b><span class="cmp-tab-sum" id="cmpSumB">未配置</span></span>
+          <span class="cmp-tab-edit">编辑</span>
+        </button>
+        <div class="cmp-tab-hint small muted">两个实验共用上面选中的数据集；点页签分别搭建模型、调超参数，再点右侧「开始对比训练」：先训练 A，再训练 B，完成后自动跳到对比页。想比什么就只改那一处（如层数、学习率、优化器），其余保持一致。</div>
+      </div>
+      <!-- 步骤 2 -->
+      <div class="card mb-14">
+        <h3><span class="num">2</span>搭建模型 <span class="small muted" style="font-weight:400;" id="modelSub">按学习层次逐层搭建</span></h3>
+        <div id="modelBuilder"><div class="muted small">先选择数据集，然后逐层搭建网络。</div></div>
+      </div>
+      <!-- 步骤 3 -->
+      <div class="card mb-14">
+        <h3><span class="num">3</span>训练超参数 <span class="small muted" style="font-weight:400;" id="hpSub"></span></h3>
+        <div id="hpBox"></div>
+      </div>
+      <!-- 步骤 4 -->
+      <div class="card">
+        <h3><span class="num">4</span>评估指标</h3>
+        <div id="metricBox" class="muted small">先选择数据集</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h3>数据集预览</h3>
+        <div id="previewBox" class="muted small">选择数据集后显示预览。</div>
+        <div class="btn-row">
+          <button class="btn big" id="btnStart" disabled>开始训练</button>
+          <button class="btn danger big hidden" id="btnCancel">取消训练</button>
+        </div>
+        <div id="jobPanel" class="mt-16 hidden">
+          <div id="cmpProgress" class="cmp-progress hidden">
+            <div class="cmp-prow" data-side="a">
+              <div class="cmp-phead"><span class="cmp-tag a">A</span><span class="cmp-pname" id="cmpNameA">实验 A</span><span class="cmp-pstat" id="cmpStatA">等待中</span></div>
+              <div class="progress-wrap"><div class="progress-bar" id="cmpBarA"></div><div class="progress-text" id="cmpBarTextA">0%</div></div>
+              <div class="small muted cmp-pmsg" id="cmpMsgA"></div>
+            </div>
+            <div class="cmp-prow" data-side="b">
+              <div class="cmp-phead"><span class="cmp-tag b">B</span><span class="cmp-pname" id="cmpNameB">实验 B</span><span class="cmp-pstat" id="cmpStatB">等待中</span></div>
+              <div class="progress-wrap"><div class="progress-bar" id="cmpBarB"></div><div class="progress-text" id="cmpBarTextB">0%</div></div>
+              <div class="small muted cmp-pmsg" id="cmpMsgB"></div>
+            </div>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-bar" id="bar"></div>
+            <div class="progress-text" id="barText">0%</div>
+          </div>
+          <div class="small muted mt-8" id="jobMsg">准备中…</div>
+          <canvas id="miniChart" style="width:100%;height:190px;"></canvas>
+        </div>
+      </div>
+      <div class="card mt-16">
+        <h3>💡 小提示</h3>
+        <ul class="muted small" style="margin:0;padding-left:18px;line-height:1.9;">
+          <li>学习层次：先不加隐藏层跑「线性回归 / 逻辑回归」，再点「+ 全连接层」一层层加，最后换 CNN 感受卷积。</li>
+          <li>学习率太大损失会震荡，太小收敛很慢，可以先试 0.001。</li>
+          <li>训练完成后自动跳到结果页，也可以到「实验历史」回看。</li>
+          <li>想用自己数据？在数据集卡片里点「上传 CSV 数据集」。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 数据集详情弹窗 -->
+<div class="modal-mask hidden" id="dsModalMask">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div class="modal-title" id="dsModalTitle"></div>
+      <button class="modal-x" id="dsModalClose" title="关闭">×</button>
+    </div>
+    <div class="tchips" id="dsModalTags" style="margin-top:8px;"></div>
+    <div class="modal-desc" id="dsModalDesc"></div>
+    <div class="modal-meta" id="dsModalMeta"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="dsModalCancel">取消</button>
+      <button class="btn" id="dsModalConfirm">确认选择</button>
+    </div>
+  </div>
+</div>
+
+<!-- 上传 CSV 数据集弹窗 -->
+<div class="modal-mask hidden" id="upMask">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div class="modal-title">上传 CSV 数据集</div>
+      <button class="modal-x" id="upClose" title="关闭">×</button>
+    </div>
+    <p class="small muted" style="margin:6px 0 16px;">CSV 至少两列：若干特征列 + 一列目标。上传后自动注册到平台，可立即训练。</p>
+    <div class="mfield">
+      <label>数据集名字 <span class="req">*</span></label>
+      <input type="text" id="upTitle" placeholder="例如：房价预测 / 鸢尾花">
+      <div class="mini">必填，会显示在数据集卡片上，也用于搜索。</div>
+    </div>
+    <div class="mfield">
+      <label>标签</label>
+      <input type="text" id="upTags" placeholder="例如：回归 表格 入门 金融">
+      <div class="mini">用逗号、空格或顿号分隔，最多 6 个；标签显示在名字下方，也用于筛选。</div>
+    </div>
+    <div class="mgrid">
+      <div class="mfield">
+        <label>任务类型</label>
+        <select id="upTask">
+          <option value="classify">分类（classify）</option>
+          <option value="regress">回归（regress）</option>
+        </select>
+        <div class="mini">分类：目标是类别；回归：目标是数值。</div>
+      </div>
+      <div class="mfield">
+        <label>目标列</label>
+        <input type="text" id="upTarget" placeholder="例如 price / label">
+        <div class="mini">留空则用最后一列。</div>
+      </div>
+    </div>
+    <div class="mfield">
+      <label>简介</label>
+      <textarea id="upDesc" rows="3" placeholder="这份数据是什么？有哪些特征？"></textarea>
+      <div class="mini">简介只有在点开数据集时才显示。</div>
+    </div>
+    <div class="mfield">
+      <label>CSV 文件 <span class="req">*</span></label>
+      <input type="file" id="upFile" accept=".csv">
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="upCancel">取消</button>
+      <button class="btn" id="upSubmit">上传并选择</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+var META = null;
+var state = {
+  datasetKey: null, task: null, kind: null,
+  layers: [], numClasses: 0,
+  userModel: null,                // 选中的「自定义代码模型」key（null = 逐层搭建）
+  unetBase: 16,                   // 语义分割 U-Net 底座宽度（16 / 32）
+  hp: null, metricsSel: null,
+  jobId: null, polling: null,
+  compare: false,          // 是否处于「对比实验」模式
+  activeSide: "a",         // 当前正在编辑哪一侧（a / b）
+  drafts: null,            // {a: draft, b: draft}，每侧一份模型/超参/指标草稿
+  compareId: null, running: false
+};
+var dsQuery = "";          // 数据集搜索词（匹配名字 + 标签）
+var dsTagFilter = "";      // 当前标签筛选（空 = 全部）
+var pendingDsKey = null;   // 详情弹窗里待确认的数据集 key
+
+// ---------- 初始化 ----------
+async function init() {
+  try {
+    META = await api("/api/meta");
+    initHP();
+    renderDatasets();
+    renderModelBuilder();
+    renderHP();
+    renderMetrics();
+    buildConfig();
+    restoreSavedState();
+    // 深链接：/lab.html?dataset=iris&tpl=mlp2 直接打开某个数据集并套用学习层次模板
+    //         /lab.html?mode=compare 直接进入对比实验模式
+    var q = new URLSearchParams(location.search);
+    var dsKey = q.get("dataset"), tplKey = q.get("tpl"), mode = q.get("mode");
+    if (mode === "compare" && !state.compare) {
+      enterCompare();
+    } else if (mode === "single" && state.compare) {
+      exitCompare();
+    }
+    if (dsKey) {
+      setTimeout(function () {
+        selectDataset(dsKey);
+        if (tplKey) {
+          setTimeout(function () {
+            var t = (META.model_templates || []).find(function (x) { return x.key === tplKey; });
+            if (t) { state.layers = JSON.parse(JSON.stringify(t.layers || [])); renderModelBuilder(); renderHP(); buildConfig(); }
+          }, 700);
+        }
+      }, 250);
+    }
+    persistEnabled = true;   // 恢复完成后才允许写 localStorage
+  } catch (e) {
+    toast("加载配置失败：" + e.message, "err");
+  }
+}
+
+// ---------- 步骤 1：数据集（标签 / 搜索 / 详情弹窗） ----------
+function dsTags(d) { return (d && d.tags) ? d.tags.slice() : []; }
+
+function allDsTags() {
+  var seen = {}, out = [];
+  META.datasets.forEach(function (d) {
+    dsTags(d).forEach(function (t) { if (!seen[t]) { seen[t] = 1; out.push(t); } });
+  });
+  return out;
+}
+
+function renderTagRow() {
+  var box = $("#dsTagRow");
+  if (!box) return;
+  var tags = allDsTags();
+  box.innerHTML = '<span class="fchip' + (dsTagFilter ? "" : " on") + '" data-tag="">全部</span>' +
+    tags.map(function (t) {
+      return '<span class="fchip' + (dsTagFilter === t ? " on" : "") + '" data-tag="' + esc(t) + '">' + esc(t) + '</span>';
+    }).join("");
+  $$("#dsTagRow .fchip").forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      dsTagFilter = chip.getAttribute("data-tag") || "";
+      renderDatasets();
+    });
+  });
+}
+
+function dsMatches(d) {
+  var tags = dsTags(d);
+  if (dsTagFilter && tags.indexOf(dsTagFilter) === -1) return false;
+  var q = (dsQuery || "").trim().toLowerCase();
+  if (!q) return true;
+  return (d.title + " " + tags.join(" ")).toLowerCase().indexOf(q) !== -1;
+}
+
+var DATASET_VISIBLE_LIMIT = 5;   // 默认只展示前 5 个数据集，第 6 格固定为「上传 CSV 数据集」
+
+function renderDatasets() {
+  var grid = $("#datasetGrid");
+  if (!grid) return;
+  renderTagRow();
+  var q = (dsQuery || "").trim();
+  var filtering = !!(q || dsTagFilter);       // 搜索 / 标签筛选：显示全部匹配结果
+  var all = META.datasets;
+  var list = all.filter(dsMatches);
+  var shown = list;
+  if (!filtering) {
+    shown = list.slice(0, DATASET_VISIBLE_LIMIT);
+    // 已选中的数据集如果不在前 5 个里，也把它放进可见列表，保证能看到选中态
+    if (state.datasetKey) {
+      var hasSelected = shown.some(function (d) { return d.key === state.datasetKey; });
+      if (!hasSelected) {
+        var sel = all.find(function (d) { return d.key === state.datasetKey; });
+        if (sel) shown = [sel].concat(shown).slice(0, DATASET_VISIBLE_LIMIT);
+      }
+    }
+  }
+  var cards = shown.map(function (d) {
+    var tag = "";
+    if (d.task === "regress") tag = '<span class="tag regress">回归</span>';
+    else if (d.task === "classify") tag = '<span class="tag classify">分类</span>';
+    else if (d.task === "segment") tag = '<span class="tag segment">分割</span>';
+    var chips = dsTags(d).map(function (t) {
+      return '<span class="tchip">' + esc(t) + '</span>';
+    }).join("");
+    return '<div class="pick-card" data-key="' + d.key + '">' +
+      tag + '<div class="ttl">' + esc(d.title) + '</div>' +
+      (chips ? '<div class="tchips">' + chips + '</div>' : '') + '</div>';
+  });
+  if (!filtering) {
+    // 默认视图：5 个数据集 + 第 6 格「上传 CSV 数据集」
+    cards.push('<div class="pick-card" data-key="__upload__">' +
+      '<span class="tag">自定义</span>' +
+      '<div class="ttl">上传 CSV 数据集</div>' +
+      '<div class="tchips"><span class="tchip">自己的表格数据</span></div></div>');
+  }
+  grid.innerHTML = cards.join("");
+  var cnt = $("#dsCount");
+  if (cnt) {
+    cnt.textContent = filtering
+      ? "（共 " + all.length + " 个，匹配 " + list.length + " 个）"
+      : "（共 " + all.length + " 个，显示前 " + DATASET_VISIBLE_LIMIT + " 个，搜索或点标签看全部）";
+  }
+  var empty = $("#dsEmpty");
+  if (empty) empty.classList.toggle("hidden", (filtering ? list.length : all.length) > 0);
+  $$("#datasetGrid .pick-card").forEach(function (card) {
+    card.addEventListener("click", function () {
+      var key = card.getAttribute("data-key");
+      if (key === "__upload__") { showUploadDialog(); return; }
+      openDatasetModal(key);
+    });
+    card.classList.toggle("selected", card.getAttribute("data-key") === state.datasetKey);
+  });
+}
+
+// ---- 数据集详情弹窗：简介只有点开才显示，确认后才真正选中 ----
+function openDatasetModal(key) {
+  var ds = META.datasets.find(function (d) { return d.key === key; });
+  if (!ds) return;
+  pendingDsKey = key;
+  $("#dsModalTitle").textContent = ds.title;
+  $("#dsModalTags").innerHTML = dsTags(ds).map(function (t) {
+    return '<span class="tchip">' + esc(t) + '</span>';
+  }).join("");
+  $("#dsModalDesc").textContent = ds.desc || "这个数据集还没有写简介。";
+  var taskLabel = ds.task === "regress" ? "回归" : (ds.task === "segment" ? "语义分割" : "分类");
+  var kindLabel = ds.kind === "image" ? "图像" : (ds.kind === "image_seg" ? "图像分割（图片 + 掩码）" : "表格");
+  $("#dsModalMeta").innerHTML = [
+    "<span>任务：<b>" + taskLabel + "</b></span>",
+    "<span>数据类型：<b>" + kindLabel + "</b></span>",
+    "<span>来源：<b>" + (ds.builtin ? "平台内置" : "用户上传") + "</b></span>"
+  ].join("");
+  $("#dsModalMask").classList.remove("hidden");
+}
+
+function closeDatasetModal() {
+  pendingDsKey = null;
+  $("#dsModalMask").classList.add("hidden");
+}
+
+function confirmDataset() {
+  var key = pendingDsKey;
+  closeDatasetModal();
+  if (key) selectDataset(key);
+}
+
+function selectDataset(key) {
+  var ds = META.datasets.find(function (d) { return d.key === key; });
+  if (!ds) return;
+  var prevTask = state.task;
+  var kindChanged = state.kind !== ds.kind;
+  state.datasetKey = key;
+  state.task = ds.task;
+  state.kind = ds.kind;
+  if (prevTask !== "segment" && ds.task === "segment") applySegDefaultsIfUntouched();
+  if (prevTask === "segment" && ds.task !== "segment") restoreGlobalDefaultsIfSegUntouched();
+  $$("#datasetGrid .pick-card").forEach(function (c) {
+    c.classList.toggle("selected", c.getAttribute("data-key") === key);
+  });
+  if (kindChanged) {
+    // 切换 表格 ↔ 图像 数据集时，只丢掉不兼容的卷积层，其余层和超参数全部保留
+    state.layers = (state.layers || []).filter(function (l) { return ds.kind === "image" || l.kind !== "conv"; });
+  }
+  if (state.compare && state.drafts) sanitizeDraftsForDataset(ds);
+  renderModelBuilder();
+  renderMetrics();
+  renderHP();
+  loadPreview(key);
+  buildConfig();
+  $("#btnStart").disabled = false;
+}
+
+async function loadPreview(key) {
+  var box = $("#previewBox");
+  box.innerHTML = '<span class="spinner"></span> 加载数据集预览…（首次加载 MNIST 需要几秒）';
+  try {
+    var info = await api("/api/dataset/" + encodeURIComponent(key) + "/preview");
+    renderDsInfo(info);
+    renderPreview(info.preview);
+  } catch (e) {
+    box.innerHTML = '<div class="notice err">预览失败：' + esc(e.message) + "</div>";
+  }
+}
+
+function renderDsInfo(info) {
+  var rows = ["<b>" + esc(info.title) + "</b>"];
+  if (info.task === "segment") {
+    var size = info.image_size || (info.meta && info.meta.image_size);
+    rows.push("训练图片 " + info.train_size + " · 测试图片 " + info.test_size);
+    rows.push("尺寸 " + (size ? size.join("×") : JSON.stringify(info.input_shape)));
+    rows.push("类别 " + (info.num_classes || "?") + "（" + (info.class_names || []).join(" / ") + "）");
+  } else {
+    rows.push("训练样本 " + info.train_size + " · 测试样本 " + info.test_size);
+    rows.push("输入形状 " + JSON.stringify(info.input_shape));
+    rows.push(info.task === "classify"
+      ? ("类别数 " + info.num_classes)
+      : ("目标范围 " + fmt(info.target_range[0], 1) + " ~ " + fmt(info.target_range[1], 1) + " " + esc(info.target_unit || "")));
+  }
+  state.numClasses = info.num_classes || 0;
+  $("#dsInfo").innerHTML = '<div class="notice">' + rows.join("　·　") + "</div>";
+  var out = $("#outLayer");
+  if (out && state.task === "classify") {
+    out.innerHTML = '<b>输出层（自动）</b>：全连接 → ' + state.numClasses + ' 类 + Softmax（分类任务）';
+  }
+}
+
+function renderPreview(preview) {
+  var box = $("#previewBox");
+  if (!preview) { box.textContent = "无预览"; return; }
+  var html = "";
+  if (preview.seg_pairs && preview.seg_pairs.length) {
+    html += '<div class="seg-pairs">' + preview.seg_pairs.map(function (p) {
+      return '<div class="seg-pair"><div class="seg-triptych">' +
+        '<figure><img src="' + p.image + '"><figcaption>原图</figcaption></figure>' +
+        '<figure><img src="' + p.mask + '"><figcaption>真值掩码</figcaption></figure>' +
+        '<figure><img src="' + p.overlay + '"><figcaption>叠加</figcaption></figure>' +
+        '</div></div>';
+    }).join("") + "</div>";
+    box.innerHTML = html;
+    return;
+  }
+  if (preview.images && preview.images.length) {
+    html += '<div class="preview-imgs">';
+    preview.images.forEach(function (src, i) {
+      html += '<div class="item"><img src="' + src + '"><div class="lbl">' + esc(preview.labels[i]) + "</div></div>";
+    });
+    html += "</div>";
+  } else if (preview.rows && preview.rows.length) {
+    html += '<div class="table-scroll"><table><tr>';
+    (preview.feature_names || []).forEach(function (n) { html += "<th>" + esc(n) + "</th>"; });
+    html += "<th>" + esc(preview.target_name || "目标") + "</th></tr>";
+    preview.rows.forEach(function (r) {
+      html += "<tr>";
+      r.features.forEach(function (v) { html += "<td>" + v + "</td>"; });
+      html += "<td><b>" + esc(r.target) + "</b></td></tr>";
+    });
+    html += "</table></div>";
+  } else {
+    html = '<span class="muted small">该数据集没有可预览的样本</span>';
+  }
+  box.innerHTML = html;
+}
+
+// ---------- 步骤 2：搭建模型（学习层次模板 / 逐层搭建 / 自定义代码模型） ----------
+// 自定义模型是否适配当前数据集：任务要匹配；声明了 IMAGE_ONLY 的模型只能用于图像类数据集
+function userModelCompatible(u, isImage) {
+  if (u.tasks && u.tasks.indexOf(state.task) < 0) return false;
+  if (u.image_only && !isImage) return false;
+  return true;
+}
+
+function renderModelBuilder() {
+  var box = $("#modelBuilder");
+  if (!state.datasetKey) {
+    box.innerHTML = '<div class="muted small">先选择数据集，然后逐层搭建网络：从「线性回归 / 逻辑回归」这种单层网络开始，一点点点「+ 全连接层」往上加，最后可以换成 CNN。</div>';
+    $("#modelSub").textContent = "（先选择数据集）";
+    return;
+  }
+  var isImage = state.kind === "image" || state.kind === "image_seg";
+  var isSeg = state.task === "segment";
+  var taskName = state.task === "regress" ? "回归" : (isSeg ? "语义分割" : "分类");
+  var ums = META.user_models || [];
+  if (state.userModel) {
+    var curUm = ums.find(function (u) { return u.key === state.userModel; });
+    // 后台删了模型文件、或当前数据集/任务不兼容（比如用 CNN 跑表格、用 MLP 跑分割）时自动回退
+    if (!curUm || !userModelCompatible(curUm, isImage)) {
+      state.userModel = null;
+    }
+  }
+  $("#modelSub").textContent = state.userModel
+    ? "（自定义代码模型 · 结构由后台代码决定）"
+    : (isSeg ? "（语义分割 · U-Net / 自定义代码模型）" : "（" + taskName + "任务 · 可逐层增减）");
+  var html = "";
+  if (isSeg) {
+    // 语义分割：U-Net 底座宽度两档（结构固定，宽度决定容量）
+    var segTpls = (META.model_templates || []).filter(function (t) { return t.task === "segment"; });
+    if (segTpls.length) {
+      if (!state.unetBase) state.unetBase = 16;
+      html += '<div class="small muted mb-6">U-Net 语义分割网络（选择底座宽度：越宽越强，也更吃显存）：</div>';
+      html += '<div class="tpl-row">' + segTpls.map(function (t) {
+        var b = t.unet_base || 16;
+        return '<button class="tpl-chip' + (state.unetBase === b ? " on" : "") + '" data-seg-tpl="' + b + '" title="' + esc(t.desc) + '">' + esc(t.title) + '</button>';
+      }).join("") + "</div>";
+      html += '<div class="notice small mt-8">当前 U-Net 底座宽度 base = <b>' + (state.unetBase || 16) +
+        '</b>：编码器 3 层下采样、解码器 3 层上采样 + 跳跃连接，输出每个像素的类别概率（' +
+        (state.numClasses || 2) + ' 类）。</div>';
+    }
+  } else {
+    var tpls = (META.model_templates || []).filter(function (t) {
+      if (t.image_only && !isImage) return false;
+      if (t.task !== "any" && t.task !== state.task) return false;
+      return true;
+    });
+    html += '<div class="small muted mb-6">学习层次模板（点一下直接套用，之后还能继续逐层改）：</div>';
+    html += '<div class="tpl-row">' + tpls.map(function (t) {
+      return '<button class="tpl-chip" data-tpl="' + t.key + '" title="' + esc(t.desc) + '">' + esc(t.title) + '</button>';
+    }).join("") + "</div>";
+  }
+  // ---- 自定义代码模型（个人实验）：结构由 deep_lab/user_models/*.py 决定 ----
+  // 不适配当前数据集/任务的模型直接不显示（任务不匹配，或图像专用模型遇到表格数据）
+  var usableUms = ums.filter(function (u) { return userModelCompatible(u, isImage); });
+  if (usableUms.length) {
+    html += '<div class="um-block">';
+    html += '<div class="small muted mb-6 mt-8">🧪 自定义代码模型（个人实验）：结构完全由 deep_lab/user_models/ 里的 Python 代码决定，和上面的逐层搭建互不影响。</div>';
+    if (isSeg) {
+      html += '<div class="notice small mt-8">分割任务的自定义模型必须输出 <b>(B, 类别数, H, W)</b> 的 logits（不要做全局池化/展平，也不要加 softmax），可参考 <b>user_models/example_seg.py</b>。</div>';
+    }
+    html += '<div class="tpl-row">' + usableUms.map(function (u) {
+      var on = state.userModel === u.key ? " on" : "";
+      return '<button class="tpl-chip custom' + on + '" data-user-model="' + esc(u.key) + '" title="' + esc(u.desc) + '">🧪 ' + esc(u.title) + '</button>';
+    }).join("") + "</div>";
+    if (state.userModel) {
+      var cur = usableUms.find(function (x) { return x.key === state.userModel; }) ||
+        ums.find(function (x) { return x.key === state.userModel; });
+      html += '<div class="notice small mt-8"><b>当前使用自定义模型：' + esc(cur.title) + '</b> —— ' + esc(cur.desc) +
+        '<br><span class="muted">代码文件：' + esc(cur.file || "") +
+        '（改完代码重启 Flask 生效；点 ' + (isSeg ? "上面的 U-Net" : "学习层次模板") + ' 可切回内置结构）</span></div>' +
+        '<div class="muted small mt-8">训练时平台只负责训练循环、评估与画图，网络结构（层、通道、激活、正则）全由 build() 决定。</div>';
+    } else {
+      html += '<div class="muted small mt-8">点一个模型即可切换；切换后下方逐层搭建区域会隐藏。</div>';
+    }
+    html += "</div>";
+  }
+  // 逐层搭建区域：选中自定义模型或分割任务时隐藏，避免两套结构打架
+  if (!state.userModel && !isSeg) {
+    html += '<div class="layer-head"><span class="layer-badge" id="layerBadge"></span>' +
+      '<span class="small muted" id="layerHint">' + esc(taskName) + "任务 · 输出层由任务自动决定</span></div>";
+    html += '<div id="layerList" class="layer-list"></div>';
+    html += '<div class="add-layer-row">' +
+      '<button class="btn ghost small" data-add="dense">+ 全连接层</button>' +
+      (isImage ? '<button class="btn ghost small" data-add="conv">+ 卷积层</button>' : "") +
+      '<button class="btn ghost small" data-add="dropout">+ Dropout</button>' +
+      '<button class="btn ghost small" data-add="bn">+ BatchNorm</button>' +
+      "</div>";
+    html += '<div class="out-layer" id="outLayer"></div>';
+  }
+  box.innerHTML = html;
+  $$("#modelBuilder .tpl-chip[data-tpl]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var key = btn.getAttribute("data-tpl");
+      var t = (META.model_templates || []).find(function (x) { return x.key === key; });
+      if (!t) return;
+      state.userModel = null;   // 套用模板 = 回到逐层搭建
+      state.layers = JSON.parse(JSON.stringify(t.layers || []));
+      renderModelBuilder();
+      renderHP();
+      buildConfig();
+      toast("已套用模板：" + t.title, "ok");
+    });
+  });
+  $$("#modelBuilder .tpl-chip[data-seg-tpl]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var b = parseInt(btn.getAttribute("data-seg-tpl"), 10) || 16;
+      state.userModel = null;
+      state.unetBase = b;
+      renderModelBuilder();
+      renderHP();
+      buildConfig();
+      toast("已选择 U-Net（base " + b + "）", "ok");
+    });
+  });
+  $$("#modelBuilder .tpl-chip[data-user-model]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var key = btn.getAttribute("data-user-model");
+      var u = ums.find(function (x) { return x.key === key; });
+      if (!u) return;
+      state.userModel = state.userModel === key ? null : key;   // 再点一次取消
+      renderModelBuilder();
+      renderHP();
+      buildConfig();
+      toast(state.userModel ? ("已切换自定义模型：" + u.title) : "已切回逐层搭建", "ok");
+    });
+  });
+  $$("#modelBuilder [data-add]").forEach(function (btn) {
+    btn.addEventListener("click", function () { addLayer(btn.getAttribute("data-add")); });
+  });
+  renderLayerList();
+  updateLayerBadge();
+}
+
+function addLayer(kind) {
+  state.userModel = null;   // 手动加层 = 回到逐层搭建
+  if (!state.layers) state.layers = [];
+  if (state.layers.length >= 12) { toast("最多 12 层，已经够深啦", "err"); return; }
+  if (kind === "dense") state.layers.push({ kind: "dense", units: 64, act: "relu" });
+  else if (kind === "conv") state.layers.push({ kind: "conv", out: 16, k: 3, pool: 2 });
+  else if (kind === "dropout") state.layers.push({ kind: "dropout", p: 0.2 });
+  else if (kind === "bn") state.layers.push({ kind: "bn" });
+  renderLayerList();
+  updateLayerBadge();
+  buildConfig();
+}
+
+function renderLayerList() {
+  var list = $("#layerList");
+  if (!list) return;
+  var layers = state.layers || [];
+  if (!layers.length) {
+    list.innerHTML = '<div class="empty-layer">还没有隐藏层 —— 当前是一个「' +
+      (state.task === "regress" ? "线性回归（单层）" : "逻辑回归 / Softmax 回归（单层）") +
+      '」。点下面的「+ 全连接层」开始加第一层，就变成二层神经网络。</div>';
+  } else {
+    list.innerHTML = layers.map(function (l, i) {
+      var name, fields;
+      if (l.kind === "dense") {
+        name = "全连接层";
+        fields = '<span class="lf">神经元 <input type="number" data-i="' + i + '" data-f="units" value="' + l.units + '" min="1" max="4096" style="width:76px;"></span>' +
+          '<span class="lf">激活 <select data-i="' + i + '" data-f="act">' +
+          ["relu", "leaky_relu", "gelu", "tanh", "elu", "sigmoid"].map(function (a) {
+            return '<option value="' + a + '"' + ((l.act || "relu") === a ? " selected" : "") + ">" + a + "</option>";
+          }).join("") + "</select></span>";
+      } else if (l.kind === "conv") {
+        name = "卷积层";
+        fields = '<span class="lf">通道 <input type="number" data-i="' + i + '" data-f="out" value="' + l.out + '" min="1" max="512" style="width:64px;"></span>' +
+          '<span class="lf">核 <input type="number" data-i="' + i + '" data-f="k" value="' + l.k + '" min="1" max="9" step="2" style="width:52px;"></span>' +
+          '<span class="lf">池化 <input type="number" data-i="' + i + '" data-f="pool" value="' + l.pool + '" min="1" max="4" style="width:52px;"></span>';
+      } else if (l.kind === "dropout") {
+        name = "Dropout";
+        fields = '<span class="lf">丢弃比例 <input type="number" data-i="' + i + '" data-f="p" value="' + l.p + '" min="0" max="0.9" step="0.05" style="width:76px;"></span>';
+      } else {
+        name = "BatchNorm";
+        fields = '<span class="lf muted">批归一化，加速收敛、稳定训练</span>';
+      }
+      return '<div class="layer-card">' +
+        '<span class="lidx">层 ' + (i + 1) + '</span>' +
+        '<span class="lname">' + name + '</span>' + fields +
+        '<span class="lctl">' +
+        (i > 0 ? '<button class="mini" data-move="' + i + '" data-dir="-1" title="上移">↑</button>' : "") +
+        (i < layers.length - 1 ? '<button class="mini" data-move="' + i + '" data-dir="1" title="下移">↓</button>' : "") +
+        '<button class="mini danger" data-del="' + i + '" title="删除">×</button>' +
+        '</span></div>';
+    }).join("");
+  }
+  var out = $("#outLayer");
+  if (out) {
+    out.innerHTML = state.task === "regress"
+      ? '<b>输出层（自动）</b>：全连接 → 1 个数值，线性输出（回归任务）'
+      : '<b>输出层（自动）</b>：全连接 → ' + (state.numClasses || "类别数") + ' 类 + Softmax（分类任务）';
+  }
+  $$("#layerList input, #layerList select").forEach(function (el) {
+    el.addEventListener("change", function () {
+      var i = +el.getAttribute("data-i"); var f = el.getAttribute("data-f");
+      if (!state.layers[i]) return;
+      if (f === "act") state.layers[i].act = el.value;
+      else if (f === "p") state.layers[i].p = Math.max(0, Math.min(+el.value || 0, 0.9));
+      else state.layers[i][f] = Math.max(1, +el.value || 1);
+      updateLayerBadge(); buildConfig();
+    });
+  });
+  $$("#layerList button[data-move]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var i = +btn.getAttribute("data-move"); var dir = +btn.getAttribute("data-dir");
+      var j = i + dir;
+      if (j < 0 || j >= state.layers.length) return;
+      var tmp = state.layers[i]; state.layers[i] = state.layers[j]; state.layers[j] = tmp;
+      renderLayerList(); updateLayerBadge(); buildConfig();
+    });
+  });
+  $$("#layerList button[data-del]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.layers.splice(+btn.getAttribute("data-del"), 1);
+      renderLayerList(); updateLayerBadge(); buildConfig();
+    });
+  });
+}
+
+function updateLayerBadge() {
+  var badge = $("#layerBadge");
+  if (!badge) return;
+  var layers = state.layers || [];
+  var convN = layers.filter(function (l) { return l.kind === "conv"; }).length;
+  var hiddenN = layers.filter(function (l) { return l.kind === "dense" || l.kind === "conv"; }).length;
+  var text;
+  if (convN > 0) text = "当前层次：CNN 卷积网络（" + convN + " 个卷积层）";
+  else if (hiddenN === 0) text = state.task === "regress" ? "当前层次：线性回归（单层）" : "当前层次：逻辑回归 / Softmax（单层）";
+  else if (hiddenN === 1) text = "当前层次：二层神经网络（1 层隐藏层）";
+  else if (hiddenN === 2) text = "当前层次：三层神经网络（2 层隐藏层）";
+  else text = "当前层次：深层神经网络（" + (hiddenN + 1) + " 层）";
+  badge.textContent = text;
+}
+
+// ---------- 步骤 3：超参数 ----------
+// 自定义代码模型：训练超参数与损失函数以模型文件里的常量为准，页面只读展示、不提供修改
+function renderHPForUserModel() {
+  var u = (META.user_models || []).find(function (x) { return x.key === state.userModel; });
+  $("#hpSub").textContent = "（由模型文件代码决定）";
+  if (!u) {
+    $("#hpBox").innerHTML = '<span class="muted small">先选择数据集和模型</span>';
+    return;
+  }
+  var t = u.train || {};
+  var defaults = META.defaults || {};
+  var opt = (META.optimizers || []).find(function (o) { return o.key === t.optimizer; });
+  var loss = (META.losses || []).find(function (l) { return l.key === t.loss; });
+  var defaultOpt = (META.optimizers || []).find(function (o) { return o.key === defaults.optimizer; });
+  function row(label, val, fromDefault) {
+    return '<div class="form-row"><label>' + label + '</label><b>' +
+      (fromDefault ? '<span class="muted" style="font-weight:400;">平台默认 </span>' : "") +
+      esc(String(val)) + '</b></div>';
+  }
+  var rows = "";
+  rows += row("优化器", t.optimizer ? (opt ? opt.title : t.optimizer)
+    : (defaultOpt ? defaultOpt.title : (defaults.optimizer || "adam")), !t.optimizer);
+  rows += row("损失函数", t.loss ? (loss ? loss.title : t.loss) : "按当前任务自动选择", !t.loss);
+  rows += row("学习率 lr", t.lr != null ? t.lr : (defaults.lr != null ? defaults.lr : 0.001), t.lr == null);
+  rows += row("权重衰减", t.weight_decay != null ? t.weight_decay : 0, t.weight_decay == null);
+  rows += row("训练轮数", t.epochs != null ? t.epochs : (defaults.epochs != null ? defaults.epochs : 5), t.epochs == null);
+  rows += row("批大小", t.batch_size != null ? t.batch_size : (defaults.batch_size != null ? defaults.batch_size : 64), t.batch_size == null);
+  rows += row("训练样本上限", t.train_limit != null ? t.train_limit : 0, t.train_limit == null);
+  $("#hpBox").innerHTML =
+    '<div class="notice small">🧪 <b>自定义代码模型：' + esc(u.title) + '</b> —— 训练超参数和损失函数直接从模型文件代码里读取，' +
+    '本页不再显示超参数设置，只保留下面的「评估指标」。<br>要改它们：打开 <b>' + esc(u.file || "") +
+    '</b> 修改 OPTIMIZER / LOSS / LR / EPOCHS / BATCH_SIZE 等常量，然后重启 Flask。</div>' +
+    '<details style="margin-top:10px;"><summary class="muted small" style="cursor:pointer;user-select:none;">' +
+    '查看当前生效的超参数（只读，来自模型文件）</summary>' +
+    '<div style="margin-top:6px;">' + rows + '</div>' +
+    '<div class="muted small">' + (Object.keys(t).length ? "" :
+      "这个模型文件还没声明任何训练常量，上面显示的都是平台默认值。") + '</div></details>';
+}
+
+function renderHP() {
+  if (state.userModel) {
+    renderHPForUserModel();
+    return;
+  }
+  $("#hpSub").textContent = "";
+  if (!state.hp) initHP();
+  var hp = state.hp;
+  var optHtml = META.optimizers.map(function (o) {
+    return '<option value="' + o.key + '"' + (o.key === hp.optimizer ? " selected" : "") + ">" + esc(o.title) + "</option>";
+  }).join("");
+  var lossList = META.losses.filter(function (l) { return !state.task || l.task === state.task; });
+  var lossKeys = lossList.map(function (l) { return l.key; });
+  if (lossKeys.indexOf(hp.loss) < 0) hp.loss = lossKeys[0] || null;
+  var lossHtml = lossList.map(function (l) {
+    return '<option value="' + l.key + '"' + (l.key === hp.loss ? " selected" : "") + ">" + esc(l.title) + "</option>";
+  }).join("");
+  var bn = "";
+  if (state.kind === "image_seg") {
+    bn = '<div class="notice small mt-8">分割数据：每张图片配一张同尺寸掩码，模型输出逐像素分类结果。建议先用「训练样本上限」1000~2000、轮数 3~8、批大小 8~16、学习率 0.001 跑通，再逐步加量。</div>';
+  } else if (state.kind === "image") {
+    bn = '<div class="notice small mt-8">图像数据：28×28 输入，模型会自动展平/池化。训练样本多时可以把「训练样本上限」设为 10000 加快实验。</div>';
+  }
+  $("#hpBox").innerHTML =
+    '<div class="form-row"><label>优化器</label><select id="fOpt">' + optHtml + "</select>" +
+    '<span class="hint" id="optHint"></span></div>' +
+    '<div class="form-row"><label>损失函数</label><select id="fLoss">' + lossHtml + "</select></div>" +
+    '<div class="form-row"><label>学习率 lr</label><input type="number" id="fLr" value="' + hp.lr + '" min="0.000001" max="10" step="0.0001">' +
+    '<span class="hint">先用 0.001；损失下降太慢可以试 0.01，震荡就调小</span></div>' +
+    '<div class="form-row"><label>权重衰减</label><input type="number" id="fWd" value="' + hp.weight_decay + '" min="0" max="1" step="0.0001">' +
+    '<span class="hint">正则项，防止过拟合（AdamW 常用 0.01）</span></div>' +
+    '<div class="form-row"><label>训练轮数</label><input type="number" id="fEpochs" value="' + hp.epochs + '" min="1" max="200">' +
+    '<span class="hint">轮数越多越可能过拟合，图像任务 3~10 轮足够</span></div>' +
+    '<div class="form-row"><label>批大小</label><input type="number" id="fBatch" value="' + hp.batch_size + '" min="1" max="2048">' +
+    '<span class="hint">一次喂多少样本，越大越稳但更吃显存</span></div>' +
+    '<div class="form-row"><label>训练样本上限</label><input type="number" id="fLimit" value="' + hp.train_limit + '" min="0" max="200000">' +
+    '<span class="hint">0 = 用全部训练样本；快速试验时填 3000~10000</span></div>' + bn +
+    '<div class="small mt-8"><a href="javascript:void(0)" id="resetHP" style="color:#8a94a6;text-decoration:underline;">恢复默认参数</a>' +
+    '<span class="muted small">（切换数据集/刷新页面都会保留你调好的参数，点这里回到默认值）</span></div>';
+  $("#fOpt").addEventListener("change", function () {
+    hp.optimizer = $("#fOpt").value;
+    var o = META.optimizers.find(function (x) { return x.key === hp.optimizer; });
+    $("#optHint").textContent = o ? o.desc : "";
+    buildConfig();
+  });
+  $("#fLoss").addEventListener("change", function () {
+    hp.loss = $("#fLoss").value;
+    buildConfig();
+  });
+  $("#fOpt").dispatchEvent(new Event("change"));
+  $("#resetHP").addEventListener("click", function () {
+    initHP();
+    state.metricsSel = null;
+    renderHP();
+    renderMetrics();
+    buildConfig();
+    toast("已恢复默认超参数", "ok");
+  });
+  $$("#hpBox input, #hpBox select").forEach(function (el) {
+    el.addEventListener("change", syncHPFromForm);
+    el.addEventListener("input", syncHPFromForm);
+  });
+}
+
+// 把超参数表单里的值同步回 state.hp（空值或非法值保留上一次的值）
+function syncHPFromForm() {
+  var hp = state.hp;
+  [["fLr", "lr"], ["fWd", "weight_decay"], ["fEpochs", "epochs"], ["fBatch", "batch_size"], ["fLimit", "train_limit"]].forEach(function (p) {
+    var el = $("#" + p[0]);
+    if (!el) return;
+    var v = parseFloat(el.value);
+    if (isFinite(v)) hp[p[1]] = v;
+  });
+  buildConfig();
+}
+
+// ---------- 步骤 4：指标 ----------
+function renderMetrics() {
+  if (!state.task) {
+    $("#metricBox").innerHTML = '<span class="muted small">先选择数据集</span>';
+    return;
+  }
+  var list = META.metrics.filter(function (m) { return m.task === state.task; });
+  var defaults = state.task === "regress" ? ["mse", "rmse", "mae", "r2"]
+    : (state.task === "segment" ? ["miou", "oa", "f1_seg"] : ["acc"]);
+  var keys = list.map(function (m) { return m.key; });
+  var saved = (state.metricsSel || []).filter(function (k) { return keys.indexOf(k) >= 0; });
+  if (!saved.length) saved = defaults.filter(function (k) { return keys.indexOf(k) >= 0; });
+  state.metricsSel = saved;
+  $("#metricBox").innerHTML = list.map(function (m) {
+    var checked = saved.indexOf(m.key) >= 0 ? " checked" : "";
+    return '<label class="chip" style="cursor:pointer;" title="' + esc(m.desc) + '">' +
+      '<input type="checkbox" value="' + m.key + '"' + checked + "> " + esc(m.title) + "</label>";
+  }).join("");
+  $$("#metricBox input").forEach(function (el) {
+    el.addEventListener("change", function () {
+      state.metricsSel = $$("#metricBox input:checked").map(function (e) { return e.value; });
+      buildConfig();
+    });
+  });
+  buildConfig();
+}
+
+// ---------- 参数收集 ----------
+function buildConfig() {
+  if (state.compare && state.drafts) {
+    // 对比模式：state 就是当前页签的草稿；两侧配置都从草稿生成（不读 DOM，避免切页签后串值）
+    captureDraft();
+    var c = draftToConfig(state.activeSide);
+    window.CONFIG = c;
+    updateCompareTabs();
+    saveState();
+    return c;
+  }
+  var isSeg = state.task === "segment";
+  var modelType = state.userModel ? "custom" : (isSeg ? "unet" : "seq");
+  var modelSpec;
+  if (state.userModel) modelSpec = { user_key: state.userModel };
+  else if (isSeg) modelSpec = { base: state.unetBase || 16 };
+  else modelSpec = { layers: (state.layers || []).map(function (l) { return Object.assign({}, l); }) };
+  var cfg = {
+    dataset: state.datasetKey,
+    model_type: modelType,
+    model_spec: modelSpec,
+    metrics: []
+  };
+  cfg.metrics = $$("#metricBox input:checked").map(function (el) { return el.value; });
+  if ($("#fOpt")) {
+    cfg.optimizer = $("#fOpt").value;
+    cfg.loss = $("#fLoss").value;
+    cfg.lr = +$("#fLr").value;
+    cfg.weight_decay = +$("#fWd").value;
+    cfg.epochs = +$("#fEpochs").value;
+    cfg.batch_size = +$("#fBatch").value;
+    cfg.train_limit = +$("#fLimit").value;
+  }
+  window.CONFIG = cfg;
+  saveState();
+  return cfg;
+}
+
+// ---------- 对比实验（A/B 先后训练，共用同一个数据集） ----------
+var TASK_DEFAULT_METRICS = { classify: ["acc"], regress: ["mse", "rmse", "mae", "r2"], segment: ["miou", "oa", "f1_seg"] };
+
+function deepCopy(o) { return JSON.parse(JSON.stringify(o)); }
+
+// 当前页签（state）的一份快照：模型层次 + 超参 + 所选指标
+function newDraft() {
+  return {
+    layers: deepCopy(state.layers || []),
+    userModel: state.userModel || null,
+    unetBase: state.unetBase || 16,
+    hp: deepCopy(state.hp || {}),
+    metricsSel: deepCopy(state.metricsSel || [])
+  };
+}
+
+function captureDraft() {
+  if (!state.compare || !state.drafts) return;
+  state.drafts[state.activeSide] = newDraft();
+}
+
+function applyDraft(d) {
+  if (!d) return;
+  state.layers = deepCopy(d.layers || []);
+  state.userModel = d.userModel || null;
+  state.unetBase = d.unetBase || 16;
+  state.hp = Object.assign({}, state.hp || {}, deepCopy(d.hp || {}));
+  state.metricsSel = deepCopy(d.metricsSel || []);
+}
+
+// 切换数据集后，把两侧草稿里不兼容的选择清掉（比如表格数据集不能有卷积层）
+function sanitizeDraftsForDataset(ds) {
+  if (!state.drafts) return;
+  var isImage = ds.kind === "image" || ds.kind === "image_seg";
+  ["a", "b"].forEach(function (side) {
+    var d = state.drafts[side];
+    if (!d) return;
+    d.layers = (d.layers || []).filter(function (l) { return isImage || l.kind !== "conv"; });
+    if (d.userModel) {
+      var u = (META.user_models || []).find(function (x) { return x.key === d.userModel; });
+      if (!u || !userModelCompatible(u, isImage)) d.userModel = null;
+    }
+  });
+}
+
+function draftSummary(d) {
+  if (!d) return "未配置";
+  var isSeg = state.task === "segment";
+  var parts = [];
+  if (d.userModel) {
+    var u = (META.user_models || []).find(function (x) { return x.key === d.userModel; });
+    parts.push(u ? u.title : "自定义模型");
+  } else if (isSeg) {
+    parts.push("U-Net（base " + (d.unetBase || 16) + "）");
+  } else {
+    var layers = d.layers || [];
+    var convN = layers.filter(function (l) { return l.kind === "conv"; }).length;
+    var denseLayers = layers.filter(function (l) { return l.kind === "dense"; });
+    var units = denseLayers.map(function (l) { return l.units; });
+    if (convN > 0) parts.push("CNN（" + convN + " 卷积层" + (denseLayers.length ? " + " + denseLayers.length + " 全连接" : "") + "）");
+    else if (!denseLayers.length) parts.push(state.task === "regress" ? "线性回归（单层）" : "逻辑回归 / Softmax（单层）");
+    else parts.push(denseLayers.length + " 层隐藏层（" + units.join("→") + "）");
+  }
+  if (d.hp && d.hp.epochs != null) parts.push(d.hp.epochs + " 轮");
+  return parts.join(" · ");
+}
+
+// 刷新 A/B 页签的选中态和摘要
+function updateCompareTabs() {
+  var tabs = $("#cmpTabs");
+  if (!tabs) return;
+  tabs.classList.toggle("hidden", !state.compare);
+  $$("#cmpTabs .cmp-tab").forEach(function (btn) {
+    btn.classList.toggle("active", btn.getAttribute("data-side") === state.activeSide);
+  });
+  if (state.compare && state.drafts) {
+    captureDraft();
+    if ($("#cmpSumA")) $("#cmpSumA").textContent = draftSummary(state.drafts.a);
+    if ($("#cmpSumB")) $("#cmpSumB").textContent = draftSummary(state.drafts.b);
+  }
+}
+
+// 同步「单实验 / 对比实验」模式下的按钮、提示和页签
+function syncCompareUI() {
+  if ($("#modeSingle")) $("#modeSingle").classList.toggle("active", !state.compare);
+  if ($("#modeCompare")) $("#modeCompare").classList.toggle("active", !!state.compare);
+  if ($("#modeHint")) {
+    $("#modeHint").textContent = state.compare
+      ? "对比实验：两个实验共用同一个数据集，可各自选择模型 / 层次 / 超参；先训练 A 再训练 B，结束后自动进入对比页。"
+      : "单实验：配置一个模型，训练完直接看结果。";
+  }
+  if ($("#btnStart") && !state.running) {
+    $("#btnStart").textContent = state.compare ? "开始对比训练（先 A 后 B）" : "开始训练";
+  }
+  updateCompareTabs();
+}
+
+function enterCompare() {
+  if (state.compare) { syncCompareUI(); return; }
+  if (state.running) { toast("训练进行中，暂时不能切换模式", "err"); return; }
+  state.compare = true;
+  state.activeSide = "a";
+  state.drafts = { a: newDraft(), b: newDraft() };
+  syncCompareUI();
+  buildConfig();
+  toast("已进入对比实验：先编辑实验 A，再切到实验 B 配置", "ok");
+}
+
+function exitCompare() {
+  if (!state.compare) { syncCompareUI(); return; }
+  if (state.running) { toast("训练进行中，暂时不能切换模式", "err"); return; }
+  captureDraft();
+  state.compare = false;
+  state.activeSide = "a";
+  state.drafts = null;
+  state.compareId = null;
+  syncCompareUI();
+  buildConfig();
+}
+
+function switchSide(side) {
+  if (!state.compare || !state.drafts || state.running) return;
+  if (side !== "a" && side !== "b") return;
+  if (side === state.activeSide) return;
+  captureDraft();
+  state.activeSide = side;
+  applyDraft(state.drafts[side]);
+  renderModelBuilder();
+  renderMetrics();
+  renderHP();
+  updateCompareTabs();
+  buildConfig();
+  toast("正在编辑：实验 " + side.toUpperCase(), "");
+}
+
+// 从草稿生成一份完整的训练配置（对比模式下 buildConfig 也走这里）
+function draftToConfig(side) {
+  var d = (state.drafts || {})[side] || {};
+  var isSeg = state.task === "segment";
+  var modelType = d.userModel ? "custom" : (isSeg ? "unet" : "seq");
+  var modelSpec;
+  if (d.userModel) modelSpec = { user_key: d.userModel };
+  else if (isSeg) modelSpec = { base: d.unetBase || 16 };
+  else modelSpec = { layers: deepCopy(d.layers || []) };
+  var metricKeys = (META.metrics || []).filter(function (m) { return m.task === state.task; }).map(function (m) { return m.key; });
+  var ms = (d.metricsSel || []).filter(function (k) { return metricKeys.indexOf(k) >= 0; });
+  if (!ms.length) ms = (TASK_DEFAULT_METRICS[state.task] || ["acc"]).filter(function (k) { return metricKeys.indexOf(k) >= 0; });
+  var lossKeys = (META.losses || []).filter(function (l) { return !state.task || l.task === state.task; }).map(function (l) { return l.key; });
+  var hp = d.hp || {};
+  var def = META.defaults || {};
+  return {
+    dataset: state.datasetKey,
+    model_type: modelType,
+    model_spec: modelSpec,
+    metrics: ms,
+    optimizer: hp.optimizer || def.optimizer || "adam",
+    loss: lossKeys.indexOf(hp.loss) >= 0 ? hp.loss : "auto",
+    lr: hp.lr != null ? hp.lr : (def.lr != null ? def.lr : 0.001),
+    weight_decay: hp.weight_decay != null ? hp.weight_decay : 0,
+    epochs: hp.epochs != null ? hp.epochs : (def.epochs != null ? def.epochs : 5),
+    batch_size: hp.batch_size != null ? hp.batch_size : (def.batch_size != null ? def.batch_size : 64),
+    train_limit: hp.train_limit != null ? hp.train_limit : 0
+  };
+}
+
+function resetCompareProgress() {
+  ["a", "b"].forEach(function (side) {
+    var s = side.toUpperCase();
+    if ($("#cmpBar" + s)) $("#cmpBar" + s).style.width = "0%";
+    if ($("#cmpBarText" + s)) $("#cmpBarText" + s).textContent = "0%";
+    if ($("#cmpStat" + s)) { $("#cmpStat" + s).textContent = "等待中"; $("#cmpStat" + s).className = "cmp-pstat pending"; }
+    if ($("#cmpMsg" + s)) $("#cmpMsg" + s).textContent = "";
+  });
+  if ($("#cmpNameA")) $("#cmpNameA").textContent = draftSummary(state.drafts && state.drafts.a);
+  if ($("#cmpNameB")) $("#cmpNameB").textContent = draftSummary(state.drafts && state.drafts.b);
+}
+
+async function startCompare() {
+  captureDraft();
+  var cfgA = draftToConfig("a"), cfgB = draftToConfig("b");
+  if (!state.datasetKey) { toast("请先选择数据集", "err"); return; }
+  if (!cfgA.metrics.length || !cfgB.metrics.length) { toast("至少选择一个评估指标", "err"); return; }
+  state.running = true;
+  $("#btnStart").disabled = true;
+  $("#jobPanel").classList.remove("hidden");
+  $("#cmpProgress").classList.remove("hidden");
+  $("#btnCancel").classList.remove("hidden");
+  $("#jobMsg").textContent = "对比任务已提交，等待开始…";
+  resetCompareProgress();
+  try {
+    var data = await api("/api/compare/start", { method: "POST", body: { dataset: state.datasetKey, a: cfgA, b: cfgB } });
+    state.compareId = state.jobId = data.compare_id;
+    pollCompareStatus();
+  } catch (e) {
+    toast("启动失败：" + e.message, "err");
+    state.running = false;
+    $("#btnStart").disabled = false;
+    $("#btnCancel").classList.add("hidden");
+    $("#jobMsg").innerHTML = '<span style="color:var(--red);">' + esc("启动失败：" + e.message) + "</span>";
+  }
+}
+
+function fillCompareSide(side, d, current) {
+  var s = side.toUpperCase();
+  var bar = $("#cmpBar" + s), txt = $("#cmpBarText" + s), stat = $("#cmpStat" + s), msg = $("#cmpMsg" + s);
+  if (!d) return;
+  var pct = d.status === "completed" ? 100 : (d.progress || 0);
+  if (bar) bar.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  if (txt) txt.textContent = Math.round(pct) + "%";
+  if (stat) {
+    var st = d.status || "pending";
+    var label = { pending: "等待中", running: "训练中", completed: "完成", failed: "失败", cancelled: "已取消" }[st] || st;
+    if (st === "running" && d.epoch) label = "训练中 · 第 " + d.epoch + "/" + (d.epochs || "?") + " 轮";
+    stat.textContent = label;
+    stat.className = "cmp-pstat " + st;
+  }
+  if (msg) {
+    if (d.status === "failed") {
+      msg.innerHTML = '<span style="color:var(--red);">' + esc(d.error || "训练失败") + "</span>";
+    } else if (d.status === "completed") {
+      msg.textContent = "训练完成" + (d.duration_sec != null ? "，用时 " + fmt(d.duration_sec, 2) + " 秒" : "");
+    } else if (d.status === "cancelled") {
+      msg.textContent = "已取消";
+    } else {
+      msg.textContent = d.message || "";
+    }
+  }
+}
+
+function updateCompareUI(st) {
+  var pct = st.progress || 0;
+  $("#bar").style.width = Math.max(0, Math.min(100, pct)) + "%";
+  $("#barText").textContent = Math.round(pct) + "%";
+  var msg = (st.stage || "") + " · " + (st.message || "");
+  if (st.status === "failed" && st.error) msg = st.error;
+  $("#jobMsg").textContent = msg;
+  fillCompareSide("a", st.a, st.current);
+  fillCompareSide("b", st.b, st.current);
+  // 进度小图：画当前正在训练那一侧的损失曲线
+  var useB = st.current === "b" || (st.b && (st.b.history || []).length && !(st.a && (st.a.history || []).length));
+  var sideData = useB ? st.b : st.a;
+  var hist = (sideData && sideData.history) || [];
+  if (hist.length > 1) {
+    var tag = useB ? "B" : "A";
+    lineChart($("#miniChart"), [
+      { label: tag + " 训练损失", color: "#2e86de", data: hist.map(function (h) { return h.train_loss; }) },
+      { label: tag + " 测试损失", color: "#e67e22", data: hist.map(function (h) { return h.test_loss; }) }
+    ], { height: 180, xLabels: hist.map(function (h) { return "第" + h.epoch + "轮"; }) });
+  }
+}
+
+async function pollCompareStatus() {
+  if (!state.compareId) return;
+  try {
+    var st = await api("/api/compare/" + encodeURIComponent(state.compareId) + "/status");
+    updateCompareUI(st);
+    if (st.status === "completed") {
+      state.running = false;
+      state.jobId = null;
+      $("#btnCancel").classList.add("hidden");
+      toast("对比训练完成，正在打开对比页…", "ok");
+      var cid = state.compareId;
+      setTimeout(function () { location.href = "compare.html?id=" + encodeURIComponent(cid); }, 900);
+      return;
+    }
+    if (st.status === "failed" || st.status === "cancelled") {
+      state.running = false;
+      state.jobId = null;
+      $("#btnStart").disabled = false;
+      $("#btnCancel").classList.add("hidden");
+      toast(st.status === "failed" ? ("对比训练失败：" + (st.error || "")) : "对比训练已取消", "err");
+      return;
+    }
+    state.polling = setTimeout(pollCompareStatus, 900);
+  } catch (e) {
+    $("#jobMsg").textContent = "查询状态失败：" + e.message;
+    state.polling = setTimeout(pollCompareStatus, 2000);
+  }
+}
+
+// ---------- 参数持久化：切换数据集 / 刷新页面都不丢用户调好的参数 ----------
+var SAVE_KEY = "deeplab_lab_state_v1";
+var persistEnabled = false;   // 页面初始化/恢复阶段禁止覆盖已保存的配置
+
+function initHP() {
+  var d = META.defaults || {};
+  state.hp = {
+    optimizer: d.optimizer || "adam",
+    loss: null,
+    lr: d.lr != null ? d.lr : 0.001,
+    weight_decay: 0,
+    epochs: d.epochs != null ? d.epochs : 5,
+    batch_size: d.batch_size != null ? d.batch_size : 64,
+    train_limit: 0
+  };
+}
+
+// 判断当前超参是否还等于某组默认值（用于判断用户有没有手动调过）
+function isDefaultHP(hp, d) {
+  if (!hp || !d) return false;
+  return Number(hp.epochs) === Number(d.epochs) &&
+    Number(hp.batch_size) === Number(d.batch_size) &&
+    Number(hp.lr) === Number(d.lr) &&
+    Number(hp.train_limit || 0) === Number(d.train_limit || 0);
+}
+
+// 切到分割任务时：如果超参还是全局默认值（用户没调过），自动套用分割任务默认值
+function applySegDefaultsIfUntouched() {
+  var d = (META.task_defaults || {}).segment;
+  if (!d || !state.hp) return;
+  if (!isDefaultHP(state.hp, META.defaults)) return;
+  ["epochs", "batch_size", "lr", "train_limit"].forEach(function (k) {
+    if (d[k] != null) state.hp[k] = d[k];
+  });
+  state.hp.loss = null;   // 让 renderHP 自动挑分割损失函数
+}
+
+// 从分割任务切回普通任务时：如果超参还是分割默认值，恢复全局默认
+function restoreGlobalDefaultsIfSegUntouched() {
+  var d = (META.task_defaults || {}).segment;
+  if (!d || !state.hp) return;
+  if (!isDefaultHP(state.hp, d)) return;
+  initHP();
+  state.metricsSel = null;
+}
+
+function saveState() {
+  if (!persistEnabled) return;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      datasetKey: state.datasetKey || null,
+      kind: state.kind || null,
+      layers: state.layers || [],
+      userModel: state.userModel || null,
+      unetBase: state.unetBase || 16,
+      hp: state.hp || {},
+      metricsSel: state.metricsSel || [],
+      compare: !!state.compare,
+      activeSide: state.activeSide || "a",
+      drafts: state.compare ? state.drafts : null
+    }));
+  } catch (e) { /* 无痕模式等情况下忽略 */ }
+}
+
+// 打开页面时恢复上次的配置（数据集、网络层、超参数、指标）
+function restoreSavedState() {
+  var saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+  } catch (e) { saved = null; }
+  if (!saved || typeof saved !== "object") return;
+  if (saved.hp && typeof saved.hp === "object" && state.hp) {
+    Object.keys(state.hp).forEach(function (k) {
+      var v = saved.hp[k];
+      if (v !== undefined && v !== null) state.hp[k] = v;
+    });
+  }
+  if (Array.isArray(saved.metricsSel)) {
+    state.metricsSel = saved.metricsSel.filter(function (k) { return typeof k === "string"; });
+  }
+  // 恢复「自定义代码模型」选择（后台模型文件不存在时自动回退逐层搭建）
+  if (saved.userModel) {
+    var savedUm = (META.user_models || []).some(function (u) { return u.key === saved.userModel; });
+    state.userModel = savedUm ? saved.userModel : null;
+  }
+  if (saved.unetBase) state.unetBase = Number(saved.unetBase) || 16;
+  // 恢复对比实验模式（A/B 两份草稿 + 当前页签）
+  if (saved.compare && saved.drafts && saved.drafts.a && saved.drafts.b) {
+    state.compare = true;
+    state.activeSide = saved.activeSide === "b" ? "b" : "a";
+    state.drafts = { a: deepCopy(saved.drafts.a), b: deepCopy(saved.drafts.b) };
+  }
+  var ds = saved.datasetKey ? (META.datasets || []).find(function (d) { return d.key === saved.datasetKey; }) : null;
+  if (!ds) {
+    renderHP();
+    renderMetrics();
+    buildConfig();
+    if (state.compare) syncCompareUI();
+    return;
+  }
+  state.datasetKey = ds.key;
+  state.task = ds.task;
+  state.kind = ds.kind;
+  $$("#datasetGrid .pick-card").forEach(function (c) {
+    c.classList.toggle("selected", c.getAttribute("data-key") === ds.key);
+  });
+  var layers = Array.isArray(saved.layers) ? saved.layers : [];
+  state.layers = layers.filter(function (l) {
+    if (!l || typeof l.kind !== "string") return false;
+    if (ds.kind !== "image" && l.kind === "conv") return false;
+    return true;
+  });
+  renderModelBuilder();
+  renderMetrics();
+  renderHP();
+  loadPreview(ds.key);
+  buildConfig();
+  if (state.compare) syncCompareUI();
+  $("#btnStart").disabled = false;
+}
+
+// ---------- 开始训练 ----------
+async function startTraining() {
+  if (state.compare) return startCompare();
+  buildConfig();
+  var cfg = window.CONFIG || {};
+  if (!cfg.dataset) { toast("请先选择数据集", "err"); return; }
+  if (!cfg.metrics.length) { toast("至少选择一个评估指标", "err"); return; }
+  state.running = true;
+  $("#btnStart").disabled = true;
+  $("#cmpProgress").classList.add("hidden");
+  try {
+    var data = await api("/api/job/start", { method: "POST", body: cfg });
+    state.jobId = data.job_id;
+    $("#jobPanel").classList.remove("hidden");
+    $("#btnCancel").classList.remove("hidden");
+    $("#jobMsg").textContent = "任务已提交，等待开始…";
+    pollStatus();
+  } catch (e) {
+    state.running = false;
+    toast("启动失败：" + e.message, "err");
+    $("#btnStart").disabled = false;
+  }
+}
+
+function updateJobUI(st) {
+  var pct = st.progress || 0;
+  $("#bar").style.width = pct + "%";
+  $("#barText").textContent = pct + "%";
+  var msg = (st.stage || "") + " · " + (st.message || "");
+  if (st.epoch) msg += "　第 " + st.epoch + "/" + (st.epochs || "?") + " 轮";
+  $("#jobMsg").textContent = msg;
+  var hist = st.history || [];
+  if (hist.length > 1) {
+    lineChart($("#miniChart"), [
+      { label: "训练损失", color: "#2e86de", data: hist.map(function (h) { return h.train_loss; }) },
+      { label: "测试损失", color: "#e67e22", data: hist.map(function (h) { return h.test_loss; }) }
+    ], { height: 180, xLabels: hist.map(function (h) { return "第" + h.epoch + "轮"; }) });
+  }
+}
+
+async function pollStatus() {
+  if (!state.jobId) return;
+  try {
+    var st = await api("/api/job/" + encodeURIComponent(state.jobId) + "/status");
+    updateJobUI(st);
+    if (st.status === "completed") {
+      state.running = false;
+      toast("训练完成，正在打开结果页…", "ok");
+      setTimeout(function () { location.href = "result.html?run=" + encodeURIComponent(state.jobId); }, 900);
+      return;
+    }
+    if (st.status === "failed") {
+      state.running = false;
+      toast("训练失败：" + (st.error || ""), "err");
+      $("#jobMsg").innerHTML = '<span style="color:var(--red);">' + esc(st.error || "训练失败") + "</span>";
+      $("#btnStart").disabled = false;
+      $("#btnCancel").classList.add("hidden");
+      return;
+    }
+    if (st.status === "cancelled") {
+      state.running = false;
+      toast("训练已取消", "err");
+      $("#btnStart").disabled = false;
+      $("#btnCancel").classList.add("hidden");
+      return;
+    }
+    state.polling = setTimeout(pollStatus, 900);
+  } catch (e) {
+    $("#jobMsg").textContent = "查询状态失败：" + e.message;
+    state.polling = setTimeout(pollStatus, 2000);
+  }
+}
+
+async function cancelTraining() {
+  if (!state.jobId) return;
+  var url = state.compare
+    ? "/api/compare/" + encodeURIComponent(state.jobId) + "/cancel"
+    : "/api/job/" + encodeURIComponent(state.jobId) + "/cancel";
+  try {
+    await api(url, { method: "POST" });
+    toast("已请求取消", "");
+  } catch (e) { toast(e.message, "err"); }
+}
+
+// ---------- 上传数据集（弹窗表单） ----------
+function showUploadDialog() {
+  $("#upTitle").value = "";
+  $("#upTags").value = "";
+  $("#upTask").value = "regress";
+  $("#upTarget").value = "";
+  $("#upDesc").value = "";
+  $("#upFile").value = "";
+  $("#upMask").classList.remove("hidden");
+  setTimeout(function () { $("#upTitle").focus(); }, 60);
+}
+
+function hideUploadDialog() {
+  $("#upMask").classList.add("hidden");
+}
+
+async function submitUpload() {
+  var title = ($("#upTitle").value || "").trim();
+  var tags = ($("#upTags").value || "").trim();
+  var task = $("#upTask").value;
+  var target = ($("#upTarget").value || "").trim();
+  var desc = ($("#upDesc").value || "").trim();
+  var f = ($("#upFile").files || [])[0];
+  if (!title) { toast("请先给数据集起个名字", "err"); $("#upTitle").focus(); return; }
+  if (!f) { toast("请选择要上传的 CSV 文件", "err"); return; }
+  var fd = new FormData();
+  fd.append("file", f);
+  fd.append("title", title);
+  fd.append("task", task);
+  fd.append("target_col", target);
+  fd.append("desc", desc);
+  fd.append("tags", tags);
+  var btn = $("#upSubmit");
+  btn.disabled = true;
+  btn.textContent = "上传中…";
+  try {
+    var res = await api("/api/datasets/upload", { method: "POST", body: fd });
+    toast("数据集已上传：" + res.dataset.title, "ok");
+    META = await api("/api/meta");
+    dsQuery = ""; dsTagFilter = "";
+    $("#dsSearch").value = "";
+    $("#btnClearSearch").classList.add("hidden");
+    renderDatasets();
+    hideUploadDialog();
+    selectDataset(res.dataset.key);
+  } catch (e) {
+    toast("上传失败：" + e.message, "err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "上传并选择";
+  }
+}
+
+// ---------- 事件绑定 ----------
+$("#btnStart").addEventListener("click", startTraining);
+$("#btnCancel").addEventListener("click", cancelTraining);
+
+// 实验模式：单实验 / 对比实验
+if ($("#modeSingle")) $("#modeSingle").addEventListener("click", exitCompare);
+if ($("#modeCompare")) $("#modeCompare").addEventListener("click", enterCompare);
+$$("#cmpTabs .cmp-tab").forEach(function (btn) {
+  btn.addEventListener("click", function (e) {
+    // 点「编辑」或整张页签都切到该侧
+    e.preventDefault();
+    switchSide(btn.getAttribute("data-side"));
+  });
+});
+
+// 数据集搜索框
+$("#dsSearch").addEventListener("input", function () {
+  dsQuery = this.value || "";
+  $("#btnClearSearch").classList.toggle("hidden", !dsQuery);
+  renderDatasets();
+});
+$("#btnClearSearch").addEventListener("click", function () {
+  dsQuery = "";
+  $("#dsSearch").value = "";
+  this.classList.add("hidden");
+  renderDatasets();
+});
+
+// 数据集详情弹窗
+$("#dsModalClose").addEventListener("click", closeDatasetModal);
+$("#dsModalCancel").addEventListener("click", closeDatasetModal);
+$("#dsModalConfirm").addEventListener("click", confirmDataset);
+$("#dsModalMask").addEventListener("click", function (e) {
+  if (e.target === this) closeDatasetModal();
+});
+
+// 上传弹窗
+$("#upSubmit").addEventListener("click", submitUpload);
+$("#upClose").addEventListener("click", hideUploadDialog);
+$("#upCancel").addEventListener("click", hideUploadDialog);
+$("#upMask").addEventListener("click", function (e) {
+  if (e.target === this) hideUploadDialog();
+});
+
+// Esc 关闭弹窗
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Escape") return;
+  if (!$("#dsModalMask").classList.contains("hidden")) closeDatasetModal();
+  if (!$("#upMask").classList.contains("hidden")) hideUploadDialog();
+});
+
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>

@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>实验结果 · DeepLab</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="logo"><span class="dot"></span>DeepLab 深度学习实验平台</div>
+  <nav>
+    <a href="index.html">首页</a>
+    <a href="lab.html">训练实验</a>
+    <a href="history.html">实验历史</a>
+    <a href="compare.html">对比实验</a>
+    <a href="pretrained.html">预训练模型</a>
+  </nav>
+  <div class="spacer"></div>
+  <div class="env" id="runTag">结果页</div>
+</div>
+
+<div class="page">
+  <div class="flex between">
+    <div>
+      <h2 class="page-title" id="title">实验结果</h2>
+      <p class="page-sub" id="subtitle">加载中…</p>
+    </div>
+    <div class="flex">
+      <a class="btn ghost" href="lab.html">再做一个实验</a>
+      <a class="btn ghost" href="history.html">实验历史</a>
+    </div>
+  </div>
+
+  <div id="errorBox"></div>
+
+  <div class="grid-4" id="metricCards"></div>
+
+  <div class="grid-2 mt-24" style="align-items:start;">
+    <div class="card canvas-card">
+      <h3>损失曲线</h3>
+      <canvas id="lossChart"></canvas>
+      <div class="small muted mt-8" id="lossNote"></div>
+    </div>
+    <div class="card canvas-card">
+      <h3>指标曲线 <span class="small muted" id="metricName"></span></h3>
+      <canvas id="metricChart"></canvas>
+      <div class="small muted mt-8" id="metricNote"></div>
+    </div>
+  </div>
+
+  <div id="classifyBox" class="hidden">
+    <div class="grid-2 mt-24" style="align-items:start;">
+      <div class="card">
+        <h3>混淆矩阵</h3>
+        <p class="small muted" style="margin-top:-6px;">行 = 真实类别，列 = 预测类别，对角线越亮说明分得越准。</p>
+        <div class="cm-wrap" id="cmBox"></div>
+      </div>
+      <div class="card">
+        <h3>错误样例 <span class="small muted" id="wrongCount"></span></h3>
+        <div class="wrong-list" id="wrongBox"><span class="muted small">—</span></div>
+        <div class="small muted mt-8">绿色是真实类别，红色是模型猜的。看看模型为什么错：是数字写得太潦草，还是特征和别的类太像？</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="segBox" class="hidden">
+    <div class="card mt-24">
+      <h3>分割结果样例 <span class="small muted" id="segSub"></span></h3>
+      <p class="small muted" style="margin-top:-6px;">左边原图，中间真值掩码，右边模型预测（彩色 = 类别，下方数值为该样本与真值的 IoU）。</p>
+      <div class="seg-samples" id="segSamples"></div>
+    </div>
+    <div class="grid-2 mt-24" style="align-items:start;">
+      <div class="card">
+        <h3>每类指标</h3>
+        <p class="small muted" style="margin-top:-6px;">IoU = 交并比；像素数 = 该类在测试集里的像素总数。</p>
+        <div id="perClassBox"></div>
+      </div>
+      <div class="card">
+        <h3>像素混淆矩阵</h3>
+        <p class="small muted" style="margin-top:-6px;">行 = 真实类别，列 = 预测类别，数值是像素个数。</p>
+        <div class="cm-wrap" id="segCmBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="regressBox" class="hidden">
+    <div class="card mt-24 canvas-card">
+      <h3>真实值 vs 预测值</h3>
+      <p class="small muted" style="margin-top:-6px;">点越贴近虚线说明预测越准。离群点就是误差大的样本。</p>
+      <canvas id="scatterChart"></canvas>
+    </div>
+  </div>
+
+  <div class="grid-2 mt-24" style="align-items:start;">
+    <div class="card">
+      <h3>训练过程（每轮）</h3>
+      <div id="historyTable"></div>
+    </div>
+    <div class="card">
+      <h3>实验配置</h3>
+      <div id="configBox"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+var RESULT = null;
+
+async function load() {
+  var runId = new URLSearchParams(location.search).get("run");
+  if (!runId) {
+    showError("地址里缺少实验编号（?run=xxx），请从实验历史进入。");
+    return;
+  }
+  $("#runTag").textContent = runId;
+  try {
+    RESULT = await api("/api/run/" + encodeURIComponent(runId));
+  } catch (e1) {
+    try {
+      RESULT = await api("/api/job/" + encodeURIComponent(runId) + "/result");
+    } catch (e2) {
+      showError("加载实验结果失败：" + (e2.message || e1.message));
+      return;
+    }
+  }
+  render(RESULT);
+}
+
+function showError(msg) {
+  $("#errorBox").innerHTML = '<div class="notice err">' + esc(msg) + "</div>";
+  $("#subtitle").textContent = "出错了";
+}
+
+function render(r) {
+  var ds = r.dataset || {};
+  var model = r.model || {};
+  var cfg = r.config || {};
+  $("#title").textContent = ds.title || "实验结果";
+  $("#subtitle").textContent =
+    "任务：" + taskText(r.task) +
+    "　·　模型：" + (model.desc || cfg.model_type) +
+    "　·　参数量：" + (model.params || 0) +
+    "　·　训练/测试：" + r.train_size + " / " + r.test_size +
+    "　·　耗时：" + (r.duration_sec || 0) + " 秒　·　设备：" + (r.device || "");
+
+  metricCards($("#metricCards"), r.metrics || {}, r.primary_metric);
+
+  // ---- 曲线 ----
+  var hist = r.history || [];
+  var eps = hist.map(function (h) { return "第" + h.epoch + "轮"; });
+  if (hist.length) {
+    lineChart($("#lossChart"), [
+      { label: "训练损失", color: "#2e86de", data: hist.map(function (h) { return h.train_loss; }) },
+      { label: "测试损失", color: "#e67e22", data: hist.map(function (h) { return h.test_loss; }) }
+    ], { height: 260, xLabels: eps });
+    var pk = r.primary_metric;
+    var metricData = hist.map(function (h) {
+      var m = h.metrics || {};
+      return m[pk] ? m[pk].value : null;
+    });
+    var metricName = (r.metrics && r.metrics[pk] && r.metrics[pk].title) || pk;
+    $("#metricName").textContent = "（" + metricName + "）";
+    if (metricData.some(function (v) { return v != null; })) {
+      lineChart($("#metricChart"), [
+        { label: metricName, color: "#27ae60", data: metricData }
+      ], { height: 260, xLabels: eps });
+      $("#metricNote").textContent = "每个训练轮结束后在测试集上计算的 " + metricName;
+    } else {
+      $("#metricChart").style.display = "none";
+      $("#metricNote").textContent = "主指标为最终评估结果，无逐轮记录";
+    }
+    $("#lossNote").textContent = "训练损失一般持续下降；测试损失如果先降后升，说明开始过拟合了。";
+  }
+
+  // ---- 分类 ----
+  if (r.task === "classify") {
+    $("#classifyBox").classList.remove("hidden");
+    if (r.confusion && r.confusion.length) {
+      confusionTable($("#cmBox"), r.confusion, r.class_names || []);
+    }
+    if (r.wrong_images && r.wrong_images.length) {
+      $("#wrongCount").textContent = "（共 " + (r.wrong_index || []).length + " 个错误样例）";
+      $("#wrongBox").innerHTML = r.wrong_images.map(function (src, i) {
+        return '<div class="wrong-item"><img src="' + src + '">' +
+          '<div class="lbl"><span class="t">' + esc(r.wrong_true[i]) + '</span> → <span class="p">' + esc(r.wrong_pred[i]) + "</span></div></div>";
+      }).join("");
+    } else {
+      $("#wrongBox").innerHTML = '<span class="muted small">没有错误样例或者数据集不是图像。</span>';
+    }
+  } else if (r.task === "segment") {
+    renderSeg(r);
+  } else {
+    $("#regressBox").classList.remove("hidden");
+    if (r.scatter) {
+      scatterChart($("#scatterChart"), r.scatter.true.map(function (t, i) {
+        return { true: t, pred: r.scatter.pred[i] };
+      }), { height: 340, unit: r.scatter.unit || "" });
+    }
+  }
+
+  // ---- 训练历史表 ----
+  var rows = hist.map(function (h) {
+    var ms = h.metrics || {};
+    var msStr = Object.keys(ms).map(function (k) {
+      return ms[k].title + "：" + fmt(ms[k].value);
+    }).join("　");
+    return "<tr><td>" + h.epoch + "</td><td>" + fmt(h.train_loss, 4) + "</td><td>" +
+      fmt(h.test_loss, 4) + '</td><td class="small">' + msStr + "</td></tr>";
+  });
+  if (rows.length) {
+    $("#historyTable").innerHTML = "<table><tr><th>轮次</th><th>训练损失</th><th>测试损失</th><th>测试指标</th></tr>" +
+      rows.join("") + "</table>";
+  } else {
+    $("#historyTable").textContent = "无记录";
+  }
+
+  // ---- 配置回显 ----
+  var cfgRows = [
+    ["数据集", ds.title || cfg.dataset],
+    ["任务类型", taskText(r.task) + "（" + r.task + "）"],
+    ["模型类型", cfg.model_type === "seq" ? "逐层搭建（seq）" : (cfg.model_type === "unet" ? "U-Net 语义分割（unet）" : cfg.model_type)],
+    ["学习层次", model.architecture || "—"],
+    ["模型结构", model.desc || JSON.stringify(cfg.model_spec)],
+    ["损失函数", cfg.loss],
+    ["优化器", cfg.optimizer],
+    ["学习率", cfg.lr],
+    ["权重衰减", cfg.weight_decay],
+    ["训练轮数", cfg.epochs],
+    ["批大小", cfg.batch_size],
+    ["训练样本上限", cfg.train_limit || "全部"],
+    ["评估指标", (cfg.metrics || []).join(", ")],
+    ["随机种子", cfg.seed]
+  ];
+  $("#configBox").innerHTML = "<table>" + cfgRows.map(function (r2) {
+    return "<tr><th style='width:110px;'>" + esc(r2[0]) + "</th><td>" + esc(String(r2[1])) + "</td></tr>";
+  }).join("") + "</table>";
+}
+
+function taskText(t) {
+  if (t === "classify") return "分类";
+  if (t === "segment") return "语义分割";
+  return "回归";
+}
+
+function renderSeg(r) {
+  $("#segBox").classList.remove("hidden");
+  var size = r.image_size || null;
+  $("#segSub").textContent = "（测试集 " + (r.test_size || "?") + " 张" +
+    (size && size.length === 2 ? "，" + size.join("×") : "") + "）";
+  var samples = r.seg_samples || [];
+  $("#segSamples").innerHTML = samples.length ? samples.map(function (s, i) {
+    return '<div class="seg-sample"><div class="seg-triptych">' +
+      '<figure><img src="' + s.image + '"><figcaption>原图</figcaption></figure>' +
+      '<figure><img src="' + s.gt + '"><figcaption>真值掩码</figcaption></figure>' +
+      '<figure><img src="' + s.pred + '"><figcaption>预测</figcaption></figure>' +
+      '</div><div class="small muted" style="text-align:center;margin-top:4px;">样本 ' + (i + 1) +
+      ' · IoU ' + fmt(s.iou, 4) + '</div></div>';
+  }).join("") : '<span class="muted small">没有样本截图</span>';
+  var pc = r.per_class || [];
+  $("#perClassBox").innerHTML = pc.length
+    ? "<table><tr><th>类别</th><th>IoU</th><th>精确率</th><th>召回率</th><th>F1</th><th>像素数</th></tr>" +
+      pc.map(function (p) {
+        return "<tr><td>" + esc(p.name) + "</td><td><b>" + fmt(p.iou, 4) + "</b></td><td>" + fmt(p.precision, 4) +
+          "</td><td>" + fmt(p.recall, 4) + "</td><td>" + fmt(p.f1, 4) + "</td><td>" + p.support + "</td></tr>";
+      }).join("") + "</table>"
+    : '<span class="muted small">—</span>';
+  if (r.confusion && r.confusion.length) {
+    confusionTable($("#segCmBox"), r.confusion, r.class_names || []);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", load);
+</script>
+</body>
+</html>

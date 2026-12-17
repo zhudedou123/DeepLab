@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DeepLab · 深度学习实验平台</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="logo"><span class="dot"></span>DeepLab 深度学习实验平台</div>
+  <nav>
+    <a href="index.html">首页</a>
+    <a href="lab.html">训练实验</a>
+    <a href="history.html">实验历史</a>
+    <a href="compare.html">对比实验</a>
+    <a href="pretrained.html">预训练模型</a>
+  </nav>
+  <div class="spacer"></div>
+  <div class="env" id="envTag">加载中…</div>
+</div>
+
+<div class="page">
+  <div class="hero">
+    <div class="deco" style="width:220px;height:220px;right:-60px;top:-70px;"></div>
+    <div class="deco" style="width:140px;height:140px;right:110px;bottom:-80px;"></div>
+    <h1>把深度学习<br>变成一个可以亲手调的实验台</h1>
+    <p>主要是针对个人使用的深度学习可视化<br>包含一些基础数据集，比如MNIST，Fashion-MNIST
+    <br>支持按照名字或标签查找数据集，修改超参数，自定义基础神经网络</p>
+    <div>
+      <span class="pill">🧩 数据集可扩展</span>
+      <span class="pill">🧱 网络结构可自定义</span>
+      <span class="pill">🎛 超参数可视化调节</span>
+      <span class="pill">📈 结果实时可视化</span>
+      <span class="pill">🧠 语义分割（U-Net）</span>
+      <span class="pill">🤖 预训练模型专区</span>
+    </div>
+  </div>
+
+  <div class="grid-3">
+    <a class="entry-card" href="lab.html">
+      <div class="ico">🧪</div>
+      <h4>开始训练实验</h4>
+      <p>分类、回归、语义分割三类任务：选数据集和模型，自定义层数、学习率、损失函数与评估指标，一键训练并查看实时进度。</p>
+      <span class="arrow">进入实验配置 →</span>
+    </a>
+    <a class="entry-card" href="history.html">
+      <div class="ico">🗂️</div>
+      <h4>实验历史</h4>
+      <p>每次训练都会自动保存结果。对比不同参数下的准确率、损失曲线和混淆矩阵。</p>
+      <span class="arrow">查看历史实验 →</span>
+    </a>
+    <a class="entry-card" href="pretrained.html">
+      <div class="ico">🤖</div>
+      <h4>预训练模型</h4>
+      <p>不训练也能识别：用 VGGFace2 预训练的 InceptionResnetV1 提取 512 维人脸特征，余弦相似度比对。</p>
+      <span class="arrow">体验人脸识别 →</span>
+    </a>
+  </div>
+
+  <div class="mt-24 grid-4" id="featureGrid">
+    <div class="card">
+      <h3>🗂️ 数据集</h3>
+      <p class="muted small">内置 8 个经典数据集 + SW/QTPL 语义分割集与示例分割集，支持按标签搜索；也能上传自己的 CSV / 图片文件夹。</p>
+    </div>
+    <div class="card">
+      <h3>🧱 模型结构</h3>
+      <p class="muted small">按学习层次逐层搭建：从线性/逻辑回归开始，加全连接层变 MLP，图像任务加卷积层变 CNN；分割任务用 U-Net，也可接入自己写的模型代码。</p>
+    </div>
+    <div class="card">
+      <h3>🎛 训练配置</h3>
+      <p class="muted small">学习率、优化器、损失函数、批大小、训练轮数、权重衰减……全部暴露在页面上。</p>
+    </div>
+    <div class="card">
+      <h3>📊 结果分析</h3>
+      <p class="muted small">损失曲线、指标曲线、混淆矩阵、错误样例、真实值-预测值散点图，一屏看全。</p>
+    </div>
+  </div>
+
+  <div class="card mt-24">
+    <div class="flex between">
+      <h3 style="margin:0;">最近的实验</h3>
+      <a href="history.html" class="small">查看全部 →</a>
+    </div>
+    <div id="recentRuns" class="mt-8 muted small">加载中…</div>
+  </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+async function loadMeta() {
+  try {
+    const meta = await api("/api/meta");
+    $("#envTag").textContent = meta.version + " · " + meta.datasets.length + " 个数据集";
+  } catch (e) { $("#envTag").textContent = "服务未连接"; }
+}
+
+async function loadRecent() {
+  const box = $("#recentRuns");
+  try {
+    const data = await api("/api/runs");
+    if (!data.runs.length) {
+      box.innerHTML = '<div class="notice">还没有实验记录，去 <a href="lab.html">训练实验</a> 跑第一次训练吧。</div>';
+      return;
+    }
+    box.innerHTML = '<table><tr><th>时间</th><th>数据集</th><th>模型</th><th>参数量</th><th>主指标</th><th>耗时</th><th></th></tr>' +
+      data.runs.slice(0, 6).map(r => {
+        const pctKeys = ["acc", "precision", "recall", "f1", "miou", "oa", "precision_seg", "recall_seg", "f1_seg"];
+        const mv = r.primary_value == null ? "—" : (pctKeys.indexOf(r.primary_metric) >= 0 ? (r.primary_value * 100).toFixed(2) + "%" : fmt(r.primary_value));
+        return "<tr><td>" + esc(r.created_at) + "</td><td>" + esc(r.dataset) +
+          "</td><td>" + esc(r.model_type) + "</td><td>" + (r.params == null ? "—" : r.params) +
+          "</td><td><b>" + mv + "</b></td><td>" + (r.duration_sec == null ? "—" : r.duration_sec + "s") +
+          '</td><td><a href="result.html?run=' + encodeURIComponent(r.run_id) + '">查看结果</a></td></tr>';
+      }).join("") + "</table>";
+  } catch (e) { box.innerHTML = '<div class="notice err">加载失败：' + esc(e.message) + "</div>"; }
+}
+
+loadMeta();
+loadRecent();
+</script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.idea/
+.vscode/
+
+# ---- 实验与训练产物（可重新生成，不入库）----
+deep_lab/data/runs/
+deep_lab/data/compares/
+deep_lab/data/datasets/
+deep_lab/data/cache/
+deep_lab/data/scratch_face/
+deep_lab/data/outputs_face/
+
+# ---- 大数据集（首次运行自动生成/下载，不入库）----
+deep_lab/data/MNIST/
+deep_lab/data/FashionMNIST/
+deep_lab/data/seg_demo/
+deep_lab/data/seg/
+deep_lab/data/imagenet/
+deep_lab/data/sw/
+deep_lab/data/qtpl/
+
+# ---- 人脸照片（隐私，绝不入库）----
+deep_lab/data/face_data/
+
+# ---- 模型权重 / 大文件 ----
+*.pt
+*.pth
+*.onnx
+
+# ---- 系统文件 ----
+.DS_Store
+Thumbs.db

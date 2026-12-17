@@ -1,0 +1,11 @@
+# DeepLab 运行依赖（Python 3.10+，已在 Python 3.12 上验证）
+flask>=3.0
+numpy>=1.26
+pandas>=2.0
+Pillow>=10.0
+torch>=2.0
+torchvision>=0.15
+facenet-pytorch>=2.5
+
+# 可选：legacy/ 里的旧脚本（Haar 级联人脸检测）需要；平台主体不依赖
+# opencv-python>=4.8

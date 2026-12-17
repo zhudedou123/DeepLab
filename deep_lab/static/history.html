@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>实验历史 · DeepLab</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="logo"><span class="dot"></span>DeepLab 深度学习实验平台</div>
+  <nav>
+    <a href="index.html">首页</a>
+    <a href="lab.html">训练实验</a>
+    <a href="history.html">实验历史</a>
+    <a href="compare.html">对比实验</a>
+    <a href="pretrained.html">预训练模型</a>
+  </nav>
+  <div class="spacer"></div>
+  <div class="env" id="countTag">—</div>
+</div>
+
+<div class="page">
+  <div class="flex between">
+    <div>
+      <h2 class="page-title">实验历史</h2>
+      <p class="page-sub">所有训练结果都保存在 deep_lab/data/runs/ 下，点「查看」可以重新打开结果页。每页最多 10 条，用页码翻页。</p>
+    </div>
+    <div class="flex">
+      <button class="btn ghost" onclick="loadRuns()">刷新</button>
+      <button class="btn" id="btnCompare" disabled title="勾选两条同一数据集的实验后，点击并排对比">对比所选（0/2）</button>
+      <a class="btn" href="lab.html">新建实验</a>
+    </div>
+  </div>
+  <div class="card" id="runsBox"><span class="muted small">加载中…</span></div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+var PAGE_SIZE = 10;
+var curPage = 1;
+
+function metricText(r) {
+  if (r.primary_value == null) return "—";
+  if (["acc", "precision", "recall", "f1", "miou", "oa", "precision_seg", "recall_seg", "f1_seg"].indexOf(r.primary_metric) >= 0) {
+    return (r.primary_value * 100).toFixed(2) + "%";
+  }
+  return fmt(r.primary_value);
+}
+
+function metricName(key) {
+  var names = { acc: "准确率", mse: "MSE", rmse: "RMSE", mae: "MAE", r2: "R²", f1: "F1",
+    miou: "mIoU", oa: "像素准确率", precision_seg: "像素精确率", recall_seg: "像素召回率", f1_seg: "像素 F1" };
+  return names[key] || key;
+}
+
+function taskBadge(task) {
+  if (task === "classify") return '<span class="badge classify" style="background:#e8f8ef;color:#27ae60;">分类</span>';
+  if (task === "segment") return '<span class="badge segment" style="background:#f3ecff;color:#7c4dff;">分割</span>';
+  return '<span class="badge" style="background:#fef3e2;color:#c77c02;">回归</span>';
+}
+
+function pagerHtml(data) {
+  var pages = data.pages;
+  var html = '<div class="pager">';
+  html += '<span class="pager-info">共 ' + data.total + ' 条记录 · 第 ' + data.page + ' / ' + pages + ' 页</span>';
+  html += '<button class="btn ghost" data-page="' + (data.page - 1) + '"' + (data.page <= 1 ? " disabled" : "") + '>上一页</button>';
+  var start = Math.max(1, data.page - 2);
+  var end = Math.min(pages, start + 4);
+  start = Math.max(1, end - 4);
+  for (var i = start; i <= end; i++) {
+    html += '<button class="btn ghost page-num' + (i === data.page ? " active" : "") + '" data-page="' + i + '">' + i + '</button>';
+  }
+  html += '<button class="btn ghost" data-page="' + (data.page + 1) + '"' + (data.page >= pages ? " disabled" : "") + '>下一页</button>';
+  html += '</div>';
+  return html;
+}
+
+function bindPager() {
+  $$("button[data-page]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (btn.disabled) return;
+      loadRuns(parseInt(btn.getAttribute("data-page"), 10));
+    });
+  });
+}
+
+function bindDelete() {
+  $$("a[data-del]").forEach(function (a) {
+    a.addEventListener("click", async function (ev) {
+      ev.preventDefault();
+      var id = a.getAttribute("data-del");
+      if (!confirm("确定删除这次实验记录？")) return;
+      try {
+        await api("/api/run/" + encodeURIComponent(id), { method: "DELETE" });
+        picked = picked.filter(function (p) { return p.id !== id; });
+        toast("已删除", "ok");
+        loadRuns();
+      } catch (e) { toast(e.message, "err"); }
+    });
+  });
+}
+
+// ---------- 勾选对比：最多 2 条、必须同一数据集 ----------
+var picked = [];
+
+function pickedIds() { return picked.map(function (p) { return p.id; }); }
+
+function updateCompareBtn() {
+  var btn = $("#btnCompare");
+  if (!btn) return;
+  btn.textContent = "对比所选（" + picked.length + "/2）";
+  btn.disabled = picked.length !== 2;
+}
+
+function togglePick(runId, datasetKey, checked, cb) {
+  var idx = picked.findIndex(function (p) { return p.id === runId; });
+  if (checked) {
+    if (idx >= 0) { updateCompareBtn(); return; }
+    if (picked.length >= 2) {
+      toast("最多选 2 条实验，先取消一条再选", "warn");
+      if (cb) cb.checked = false;
+      updateCompareBtn();
+      return;
+    }
+    if (picked.length === 1 && picked[0].dataset !== datasetKey) {
+      toast("对比的两条实验必须来自同一个数据集", "warn");
+      if (cb) cb.checked = false;
+      updateCompareBtn();
+      return;
+    }
+    picked.push({ id: runId, dataset: datasetKey });
+  } else if (idx >= 0) {
+    picked.splice(idx, 1);
+  }
+  updateCompareBtn();
+}
+
+function bindPicks() {
+  $$(".pick-run").forEach(function (cb) {
+    var id = cb.getAttribute("data-id");
+    var ds = cb.getAttribute("data-dataset");
+    cb.checked = pickedIds().indexOf(id) >= 0;
+    cb.addEventListener("change", function () { togglePick(id, ds, cb.checked, cb); });
+  });
+}
+
+function bindCompareBtn() {
+  var btn = $("#btnCompare");
+  if (!btn) return;
+  btn.addEventListener("click", function () {
+    if (picked.length !== 2) return;
+    location.href = "compare.html?a=" + encodeURIComponent(picked[0].id) + "&b=" + encodeURIComponent(picked[1].id);
+  });
+}
+
+function renderRuns(data) {
+  var box = $("#runsBox");
+  $("#countTag").textContent = data.total + " 次实验";
+  if (!data.runs.length) {
+    box.innerHTML = '<div class="notice">还没有实验记录，去 <a href="lab.html">训练实验</a> 跑第一次训练吧。</div>';
+    return;
+  }
+  box.innerHTML = "<table><tr><th>选</th><th>时间</th><th>数据集</th><th>任务</th><th>模型</th><th>参数量</th><th>主指标</th>" +
+    "<th>耗时</th><th>操作</th></tr>" + data.runs.map(function (r) {
+      return "<tr><td><input type='checkbox' class='pick-run' data-id='" + esc(r.run_id) + "' data-dataset='" + esc(r.dataset_key || r.dataset || "") + "' title='勾选两条同数据集的实验，可并排对比'></td>" +
+        "<td class='small'>" + esc(r.created_at) + "</td>" +
+        "<td>" + esc(r.dataset) + "</td>" +
+        "<td>" + taskBadge(r.task) + "</td>" +
+        "<td>" + esc(r.model_type) + "</td>" +
+        "<td>" + (r.params == null ? "—" : r.params) + "</td>" +
+        "<td><b>" + metricText(r) + "</b> <span class='small muted'>" + metricName(r.primary_metric) + "</span></td>" +
+        "<td>" + (r.duration_sec == null ? "—" : r.duration_sec + "s") + "</td>" +
+        '<td><a href="result.html?run=' + encodeURIComponent(r.run_id) + '">查看</a>　<a href="#" data-del="' +
+        esc(r.run_id) + '" style="color:var(--red);">删除</a></td></tr>';
+    }).join("") + "</table>" + pagerHtml(data);
+  bindDelete();
+  bindPager();
+  bindPicks();
+  updateCompareBtn();
+}
+
+async function loadRuns(page) {
+  if (page) curPage = page;
+  var box = $("#runsBox");
+  box.innerHTML = '<span class="spinner"></span> 加载中…';
+  try {
+    var data = await api("/api/runs?page=" + curPage + "&size=" + PAGE_SIZE);
+    if (curPage > data.pages) { curPage = data.pages; return loadRuns(); }
+    renderRuns(data);
+  } catch (e) {
+    box.innerHTML = '<div class="notice err">加载失败：' + esc(e.message) + "</div>";
+  }
+}
+
+document.addEventListener("DOMContentLoaded", function () { bindCompareBtn(); updateCompareBtn(); loadRuns(1); });
+</script>
+</body>
+</html>

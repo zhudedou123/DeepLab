@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>预训练模型 · DeepLab</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="logo"><span class="dot"></span>DeepLab 深度学习实验平台</div>
+  <nav>
+    <a href="index.html">首页</a>
+    <a href="lab.html">训练实验</a>
+    <a href="history.html">实验历史</a>
+    <a href="compare.html">对比实验</a>
+    <a href="pretrained.html">预训练模型</a>
+  </nav>
+  <div class="spacer"></div>
+  <div class="env">免训练 · 特征比对</div>
+</div>
+
+<div class="page">
+  <h2 class="page-title">预训练模型：人脸识别</h2>
+  <p class="page-sub">
+    不同于「从零训练」，这里直接借用别人在海量数据上训练好的模型 ——
+    MTCNN 负责找脸，InceptionResnetV1（VGGFace2，330 万张脸）把脸变成 512 维特征，
+    再用余弦相似度判断是不是同一个人。加人只需要加照片，不用重新训练。
+    页面中部还有一组「从零训练 CNN vs 预训练特征提取」的对照实验，直观看出特征提取的优势。
+  </p>
+
+  <div id="noticeBox"></div>
+
+  <div class="grid-2" style="align-items:start;">
+    <div>
+      <div class="card">
+        <h3>① 特征库状态</h3>
+        <div id="statusBox"><span class="spinner"></span> 加载中…</div>
+        <div id="buildProgress" class="mt-16 hidden">
+          <div class="progress-wrap"><div class="progress-bar" id="bar"></div><div class="progress-text" id="barText">0%</div></div>
+          <div class="small muted mt-8" id="buildMsg"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btnBuild">构建 / 重建特征库</button>
+          <button class="btn ghost" id="btnEval">运行评估</button>
+        </div>
+        <div id="evalBox" class="mt-16"></div>
+      </div>
+
+      <div class="card mt-16">
+        <h3>② 上传照片识别</h3>
+        <p class="small muted" style="margin-top:-6px;">支持手机照片、摄像头截图；人脸可以被检测到就会自动裁出比对。</p>
+        <input type="file" id="fileInput" accept="image/*" style="display:none;">
+        <button class="btn" id="btnPick">选择一张照片</button>
+        <span class="small muted" id="fileName"></span>
+        <div class="face-result mt-16" id="faceResult"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h3>这个模型在做什么</h3>
+        <div class="grid-3" style="grid-template-columns:1fr;gap:12px;">
+          <div class="notice">
+            <b>1. 检测（MTCNN）</b><br>三级级联网络 P-Net → R-Net → O-Net，先在整张图里快速找出可能有人脸的区域，再逐层过滤、精修，最后输出人脸框。
+          </div>
+          <div class="notice">
+            <b>2. 提特征（InceptionResnetV1）</b><br>把裁出来的人脸缩放到 160×160 送进网络，输出一个 512 维向量——相当于这张脸的「数学指纹」。同一个人的不同照片，向量非常接近。
+          </div>
+          <div class="notice">
+            <b>3. 匹配（余弦相似度）</b><br>新脸的特征和特征库里每个人的平均特征算余弦相似度，最高分 ≥ 0.40 判为已知，否则判为陌生人。
+          </div>
+        </div>
+        <table class="mt-16">
+          <tr><th>模型</th><td id="mModel">MTCNN + InceptionResnetV1（VGGFace2）</td></tr>
+          <tr><th>特征维度</th><td>512 维</td></tr>
+          <tr><th>阈值</th><td id="mThreshold">0.40</td></tr>
+          <tr><th>设备</th><td id="mDevice">—</td></tr>
+        </table>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="card mt-16" id="compareCard">
+    <h3>③ 对照组实验：从零训练 CNN vs 预训练特征提取</h3>
+    <p class="small muted" style="margin-top:-6px;">
+      左边是早期从零训练的 <b>FaceCNN</b>（legacy/face_recog.py），右边是本页的预训练特征提取（face_engine.py）。
+      两边数据量接近（226 张 vs 225 张）、任务相同（认出照片里的人是谁），但「特征是谁学的」完全不同。
+    </p>
+
+    <div class="notice ok cmp-banner mt-16">
+      <b>同样 200 多张照片：</b>从零训练的照片验证准确率 77.3%，预训练特征提取做到 97.67%；
+      更关键的是，从零训练完全不会拒识陌生人，预训练方案用余弦相似度阈值把 40 张陌生人拒掉 39 张（97.5%）。
+    </div>
+
+    <div class="grid-2 mt-16" style="align-items:start;">
+      <div>
+        <table class="cmp-table">
+          <tr><th>对比项</th><th class="ctl">对照组：从零训练 FaceCNN</th><th class="exp">实验组：预训练特征提取（本页）</th></tr>
+          <tr><td>识别方式</td><td>4 类分类器，softmax 直接输出「是谁」</td><td>512 维特征 + 余弦相似度比对</td></tr>
+          <tr><td>训练数据</td><td>4 人 / 226 张裁脸样本（训练 182 + 验证 44）</td><td><span id="cmpData">6 人 / 225 张照片</span>（0 训练）</td></tr>
+          <tr><td>特征从哪来</td><td>随机初始化，用这 226 张照片自己学</td><td>VGGface2 的 330 万张脸预训练好，冻结直接用</td></tr>
+          <tr><td>特征维度</td><td>64 维（全连接层学出来的）</td><td>512 维（预训练好的「人脸指纹」）</td></tr>
+          <tr><td>训练成本</td><td>60 轮训练（GPU）</td><td>0 轮训练，建库约 35 秒</td></tr>
+          <tr class="hl"><td>留出准确率</td><td><b class="ctl">77.3%</b>（最好一轮验证）</td><td><b class="exp" id="cmpAcc">97.67%</b>（<span id="cmpAccSub">43 张留出照片</span>）</td></tr>
+          <tr class="hl"><td>陌生人拒识</td><td><b class="ctl">做不到</b>：只能在 4 个类别里硬猜一个</td><td><b class="exp" id="cmpReject">97.50%</b>（<span id="cmpRejectSub">40 张陌生人照片</span>）</td></tr>
+          <tr><td>加新同学</td><td>重新训练整个网络</td><td>加照片 + 重建特征库（约 35 秒）</td></tr>
+        </table>
+        <div class="cmp-note mt-8">
+          对照组 44 张验证样本里最好认对 34 张（4 人分别为 100% / 83% / 64% / 56%）；
+          实验组 43 张留出照片认对 42 张，而且人数也更多。
+        </div>
+      </div>
+
+      <div>
+        <div class="cmp-bars">
+          <h4>同一任务，两套方案的真实成绩</h4>
+          <div class="cmp-bar-row">
+            <div class="rowhead"><span>留出照片识别准确率（越高越好）</span></div>
+            <div class="cmp-bar-line">
+              <span class="who">对照组</span>
+              <div class="cmp-bar-track"><div class="cmp-bar-fill ctl" style="width:77.3%"></div></div>
+              <span class="val ctl">77.3%</span>
+            </div>
+            <div class="cmp-bar-line">
+              <span class="who">实验组</span>
+              <div class="cmp-bar-track"><div class="cmp-bar-fill exp" id="cmpBarAcc" style="width:97.67%"></div></div>
+              <span class="val exp" id="cmpBarAccVal">97.67%</span>
+            </div>
+          </div>
+          <div class="cmp-bar-row">
+            <div class="rowhead"><span>陌生人照片拒识率（越高越好）</span></div>
+            <div class="cmp-bar-line">
+              <span class="who">对照组</span>
+              <div class="cmp-bar-track"><div class="cmp-bar-fill ctl" style="width:0%"></div></div>
+              <span class="val ctl">无机制</span>
+            </div>
+            <div class="cmp-bar-line">
+              <span class="who">实验组</span>
+              <div class="cmp-bar-track"><div class="cmp-bar-fill exp" id="cmpBarReject" style="width:97.5%"></div></div>
+              <span class="val exp" id="cmpBarRejectVal">97.5%</span>
+            </div>
+          </div>
+        </div>
+
+        <figure class="cmp-curve">
+          <img id="cmpCurveImg" src="/static/img/facecnn_train_curves.png" alt="对照组从零训练曲线">
+          <figcaption>
+            对照组真实训练曲线（把「陌生人」也当成第 5 类再训练）：训练损失一路下降、验证准确率冲到 90%+。
+            但考试照片和训练照片同源（都是手机/证件照），换成摄像头实拍就会认错 —— 高准确率不等于学到了人脸特征。
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <div class="cmp-why">
+      <h4>为什么「提取特征」比「从零学特征」强？</h4>
+      <div class="grid-3">
+        <div class="notice">
+          <b>① 特征是在 330 万张脸上学出来的</b><br>
+          自己用 226 张照片从零学卷积核，学到的只是「这批照片的拍照风格」（同一来源、同样光线背景）；
+          预训练模型早就见过各种角度、光线、表情的脸，输出的 512 维向量才是真正的人脸指纹。
+        </div>
+        <div class="notice ok">
+          <b>② 从「训练模型」变成「使用特征」</b><br>
+          冻结参数、只做推理：不会过拟合、结果稳定可复现。同一个人不同照片的相似度 0.71~0.90，
+          陌生人只有 -0.03~0.31，中间留出 0.40 的判定阈值。
+        </div>
+        <div class="notice warn">
+          <b>③ 特征可比 → 加人快 + 能拒识</b><br>
+          加同学只需往特征库里加一个 512 维向量（重建约 35 秒）；判断用「相似度 + 阈值」，
+          「不认识」天然有位置。4 类分类器里没有这个选项，所以从零训练做不到可靠拒识。
+        </div>
+      </div>
+    </div>
+
+    <div class="cmp-foot">
+      数据来源：对照组 = legacy/face_recog.py 的 4 类实验（226 张 / 4 人，最好验证 77.3%），训练曲线见 static/img/facecnn_train_curves.png；
+      实验组 = 本页实时评估 —— 重建特征库或新增照片后，这里的数字会自动更新。两组任务同为「认出照片里的人是谁」，数据量接近。
+    </div>
+  </div>
+
+  <div class="card mt-16">
+    <h3>④ 摄像头实时识别（全屏）</h3>
+    <p class="small muted" style="margin-top:-6px;">
+      点「打开全屏摄像头」后画面铺满整个屏幕，连续高速识别（约 0.1~0.2 秒一轮，单帧往返约 90ms）；
+      画面里有多张脸时，检测置信度 ≥ 80% 的都会被框出来并分别标名字；
+      底部输入姓名点「📸 拍照录入」，可以把当前画面直接存成特征库样本 —— 录完点主页【重建特征库】即可参与识别。
+    </p>
+    <div class="btn-row" style="margin-top:10px;">
+      <button class="btn" id="btnCamStart">打开全屏摄像头</button>
+    </div>
+    <div id="camHint" class="mt-8 small muted">
+      需要浏览器允许摄像头权限；站在画面中间、光线充足效果最好；按 Esc 或点右上角退出全屏。
+    </div>
+  </div>
+
+  <div class="card mt-16" id="scratchCard">
+    <h3>⑤ 从零训练 CNN（对照组）：亲手训练一个分类器</h3>
+    <p class="small muted" style="margin-top:-6px;">
+      和上面的「预训练特征提取」完全相反：这里真的从零训练一个卷积网络。
+      用特征库同一批 face_data 照片（自动排除「陌生人」文件夹）→ MTCNN 裁出人脸 → 缩放到 96×96 →
+      3 层卷积 + 2 层全连接从头学。训练约 1 分钟，权重存在 data/scratch_face/face_cnn.pt。
+      训练完把摄像头引擎切到「从零 CNN」，同一张脸两种引擎的答案可以立刻对比：
+      从零 CNN 只会从训练过的人里挑一个（没有拒识能力），预训练特征则能靠余弦相似度说出「不认识」。
+      <b>注意：摄像头识别时两种引擎共用同一个 MTCNN 检测器来找脸、画框，所以框的位置完全一样是正常的</b>——从零 CNN 只负责把裁好的人脸分类，两种引擎公平对比的是「识别器」这一层（余弦相似度 vs softmax 置信度）。
+    </p>
+    <div class="scratch-grid mt-16">
+      <div class="scratch-stat"><div class="muted small">状态</div><b id="scratchState"><span class="badge gray">还没训练</span></b></div>
+      <div class="scratch-stat"><div class="muted small">验证准确率</div><b id="scratchAcc">—</b></div>
+      <div class="scratch-stat"><div class="muted small">训练样本</div><b id="scratchSamples">—</b></div>
+      <div class="scratch-stat"><div class="muted small">参数量</div><b id="scratchParams">—</b></div>
+      <div class="scratch-stat"><div class="muted small">训练设备</div><b id="scratchDevice">—</b></div>
+    </div>
+    <div id="scratchProgressWrap" class="progress-wrap hidden" style="margin-top:12px;">
+      <div class="progress-bar" id="scratchBar" style="width:0%"></div>
+      <div class="progress-text" id="scratchBarText">0%</div>
+    </div>
+    <div id="scratchMsg" class="small muted mt-8"></div>
+    <div class="btn-row" style="margin-top:10px;align-items:center;">
+      <button class="btn" id="btnScratchTrain">🧠 训练从零 CNN</button>
+      <span class="small muted">训练样本 = 每张照片 MTCNN 裁出的人脸；验证集 = 每人随机留出的 20% 照片。</span>
+    </div>
+    <div class="flex mt-8" style="flex-wrap:wrap;gap:10px;">
+      <span class="small muted">摄像头引擎：</span>
+      <button class="mode-btn active" data-engine="pretrained">预训练特征（512 维）</button>
+      <button class="mode-btn" data-engine="cnn">从零 CNN</button>
+    </div>
+    <div class="mt-8 hidden" id="scratchCurveWrap">
+      <canvas id="scratchCurve" style="width:100%;display:block;"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- 全屏摄像头：实时识别 + 拍照录入样本 -->
+<div id="camStage" class="cam-stage hidden">
+  <div class="cam-stage-topbar">
+    <span class="cam-stage-logo">DeepLab · 人脸识别（全屏）</span>
+    <div class="cam-stage-modes">
+      <button class="cam-mode-btn active" data-engine="pretrained">预训练特征</button>
+      <button class="cam-mode-btn" data-engine="cnn">从零 CNN</button>
+    </div>
+    <button class="cam-stage-exit" id="btnStageClose">✕ 退出全屏（Esc）</button>
+  </div>
+  <div class="cam-stage-video" id="camStageVideo">
+    <video id="camVideo" autoplay muted playsinline></video>
+    <canvas id="camCanvas"></canvas>
+    <span class="cam-stage-badge" id="stageBadge">准备中…</span>
+  </div>
+  <div class="cam-stage-bar">
+    <div class="cam-stage-result" id="stageResult"><span class="muted small">等待识别…</span></div>
+    <div class="cam-stage-capture">
+      <input id="collectName" placeholder="输入姓名（作为特征库样本）" maxlength="16" autocomplete="off">
+      <button class="btn" id="btnSnap">📸 拍照录入</button>
+    </div>
+    <div class="cam-stage-tip" id="snapInfo">找脸/画框统一由 MTCNN 完成（两种引擎框一致属正常）；检测置信度 ≥ 80% 的人脸都会框出；拍完点主页【重建特征库】，新样本才会参与识别。</div>
+  </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+var pollTimer = null;
+
+async function refresh() {
+  try {
+    var st = await api("/api/pretrained/status");
+    renderStatus(st);
+    renderScratch(st.scratch);
+    // 有任务在跑（建库 / 评估 / 从零训练）就持续轮询，全部结束后停掉
+    var busy = !!(st.building || (st.eval && st.eval.running) || (st.scratch && st.scratch.training));
+    if (busy && !pollTimer) pollTimer = setInterval(refresh, 1500);
+    if (!busy && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  } catch (e) {
+    $("#noticeBox").innerHTML = '<div class="notice err">人脸引擎不可用：' + esc(e.message) +
+      "<br>请确认 facenet-pytorch 已安装，且 deep_lab/data/face_data/ 目录存在。</div>";
+  }
+}
+
+// 对照组实验卡片：用引擎的真实评估结果刷新数字（默认值写在 HTML 里，评估完成后覆盖）
+function setBar(id, pct) {
+  var el = $("#" + id);
+  if (el) el.style.width = Math.max(0, Math.min(100, pct)) + "%";
+}
+function updateCompare(ev) {
+  if (!ev) return;
+  if (ev.acc != null) {
+    var acc = (ev.acc * 100).toFixed(2);
+    $("#cmpAcc").textContent = acc + "%";
+    $("#cmpBarAccVal").textContent = acc + "%";
+    setBar("cmpBarAcc", ev.acc * 100);
+    if (ev.test_total) $("#cmpAccSub").textContent = ev.test_total + " 张留出照片";
+  }
+  if (ev.unknown_reject != null) {
+    var rej = (ev.unknown_reject * 100).toFixed(2);
+    $("#cmpReject").textContent = rej + "%";
+    $("#cmpBarRejectVal").textContent = rej + "%";
+    setBar("cmpBarReject", ev.unknown_reject * 100);
+    if (ev.unknown_total) $("#cmpRejectSub").textContent = ev.unknown_total + " 张陌生人照片";
+  }
+}
+
+function renderStatus(st) {
+  if (!st.available) {
+    $("#noticeBox").innerHTML = '<div class="notice err">' + esc(st.error || "人脸引擎不可用") + "</div>";
+    return;
+  }
+  var badge = st.building ? '<span class="badge blue">构建中</span>'
+    : st.ready ? '<span class="badge green">已就绪</span>'
+    : '<span class="badge gray">' + esc(st.status || "未建库") + "</span>";
+  var html = '<div class="flex" style="gap:18px;flex-wrap:wrap;">' +
+    '<div><div class="muted small">状态</div><b>' + badge + "</b></div>" +
+    '<div><div class="muted small">人数</div><b>' + (st.people_count || 0) + "</b></div>" +
+    '<div><div class="muted small">照片数</div><b>' + (st.photos_total || 0) + "</b></div>" +
+    '<div><div class="muted small">建库耗时</div><b>' + (st.build_elapsed ? st.build_elapsed + "s" : "—") + "</b></div>" +
+    "</div>";
+  if (st.people && st.people.length) {
+    html += '<div class="mt-8 small">' + st.people.map(function (p) {
+      return '<span class="chip">' + esc(p.name) + "：" + p.photos + " 张</span>";
+    }).join("") + "</div>";
+  }
+  if (st.error) html += '<div class="notice err mt-8">' + esc(st.error) + "</div>";
+  $("#statusBox").innerHTML = html;
+  $("#mThreshold").textContent = st.threshold;
+  $("#mDevice").textContent = st.device;
+  if (st.model) $("#mModel").textContent = st.model;
+  if (st.people_count && st.photos_total) {
+    $("#cmpData").textContent = st.people_count + " 人 / " + st.photos_total + " 张照片";
+  }
+
+  if (st.building) {
+    $("#buildProgress").classList.remove("hidden");
+    $("#bar").style.width = (st.progress || 0) + "%";
+    $("#barText").textContent = (st.progress || 0) + "%";
+    $("#buildMsg").textContent = st.status || "构建中…";
+    $("#btnBuild").disabled = true;
+    if (!pollTimer) pollTimer = setInterval(refresh, 1500);
+  } else {
+    $("#buildProgress").classList.add("hidden");
+    $("#btnBuild").disabled = false;
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  // 评估结果
+  var ev = st.eval || {};
+  if (ev.running) {
+    $("#evalBox").innerHTML = '<span class="spinner"></span> 评估中…';
+    $("#btnEval").disabled = true;
+    if (!pollTimer) pollTimer = setInterval(refresh, 1500);
+  } else if (ev.done) {
+    $("#btnEval").disabled = false;
+    var perClass = ev.per_class || {};
+    var rows = Object.keys(perClass).map(function (n) {
+      var v = perClass[n];
+      var txt;
+      if (v && typeof v === "object") {
+        if (v.correct != null && v.total) {
+          txt = v.correct + " / " + v.total + "（" + (v.correct / v.total * 100).toFixed(1) + "%）";
+        } else if (v.acc != null) {
+          txt = (v.acc * 100).toFixed(1) + "%";
+        } else {
+          txt = JSON.stringify(v);
+        }
+      } else {
+        txt = String(v);
+      }
+      return "<tr><td>" + esc(n) + "</td><td>" + esc(txt) + "</td></tr>";
+    }).join("");
+    $("#evalBox").innerHTML = '<div class="notice ok">' +
+      "留出照片识别准确率：<b>" + (ev.acc != null ? (ev.acc * 100).toFixed(2) + "%" : "—") + "</b>" +
+      "（" + (ev.test_total || 0) + " 张）　·　陌生人拒识率：<b>" +
+      (ev.unknown_reject != null ? (ev.unknown_reject * 100).toFixed(2) + "%" : "—") + "</b>（" +
+      (ev.unknown_total || 0) + " 张）" +
+      (ev.error ? "<br><span style='color:var(--red);'>" + esc(ev.error) + "</span>" : "") +
+      "</div>" + (rows ? "<table class='mt-8'><tr><th>人物</th><th>正确率</th></tr>" + rows + "</table>" : "");
+    updateCompare(ev);
+  } else {
+    $("#evalBox").innerHTML = "";
+  }
+  window.LAST_STATUS = st;
+}
+
+async function build() {
+  try {
+    var r = await api("/api/pretrained/build", { method: "POST" });
+    toast(r.message || "已开始构建", "ok");
+    refresh();
+  } catch (e) { toast(e.message, "err"); }
+}
+
+async function runEval() {
+  try {
+    var r = await api("/api/pretrained/eval", { method: "POST" });
+    toast(r.message || "已开始评估", "ok");
+    refresh();
+  } catch (e) { toast(e.message, "err"); }
+}
+
+function pickFile() {
+  $("#fileInput").click();
+}
+
+async function onFile() {
+  var f = $("#fileInput").files[0];
+  if (!f) return;
+  $("#fileName").textContent = f.name + "（" + Math.round(f.size / 1024) + " KB）";
+  $("#faceResult").innerHTML = '<span class="spinner"></span> 识别中…（首次使用需要加载模型）';
+  var form = new FormData();
+  form.append("file", f);
+  try {
+    var res = await api("/api/pretrained/recognize", { method: "POST", body: form });
+    renderResult(f, res.results || []);
+  } catch (e) {
+    $("#faceResult").innerHTML = '<div class="notice err">识别失败：' + esc(e.message) + "</div>";
+  }
+}
+
+function renderResult(file, results) {
+  var url = URL.createObjectURL(file);
+  var img = new Image();
+  img.onload = function () {
+    var maxW = 400;
+    var scale = Math.min(1, maxW / img.width);
+    var w = img.width * scale, h = img.height * scale;
+    var canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    var ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, w, h);
+    var html = '<div><canvas id="faceCanvas"></canvas></div><div class="face-info" id="faceInfo"></div>';
+    $("#faceResult").innerHTML = html;
+    var c2 = $("#faceCanvas");
+    c2.width = w; c2.height = h;
+    var ctx2 = c2.getContext("2d");
+    ctx2.drawImage(img, 0, 0, w, h);
+    results.forEach(function (r) {
+      var b = r.box || [0, 0, 0, 0];
+      ctx2.strokeStyle = r.known ? "#27ae60" : "#f39c12";
+      ctx2.lineWidth = 3;
+      // box 是 [x, y, w, h]（宽高），不是 [x1, y1, x2, y2]
+      ctx2.strokeRect(b[0] * scale, b[1] * scale, b[2] * scale, b[3] * scale);
+    });
+    var info = $("#faceInfo");
+    if (!results.length) {
+      info.innerHTML = '<div class="notice warn">没有检测到人脸。换一张正脸、光线更好的照片试试。</div>';
+      return;
+    }
+    var r0 = results[0];
+    var simPct = Math.round(r0.sim * 100);
+    info.innerHTML = '<div class="muted small">识别结果</div>' +
+      '<div class="face-name ' + (r0.known ? "known" : "unknown") + '">' + esc(r0.name) + "</div>" +
+      '<div class="small muted">相似度 ' + simPct + "%（阈值 " +
+      ((window.LAST_STATUS && window.LAST_STATUS.threshold) || 0.4) + "）</div>" +
+      '<div class="sim-bar"><div class="fill' + (r0.known ? "" : " unknown") + '" style="width:' + simPct + '%"></div></div>' +
+      '<div class="small"><b>TOP3 候选：</b></div>' +
+      (r0.top3 || []).map(function (t, i) {
+        return '<div class="small muted">' + (i + 1) + ". " + esc(t.name) + "　" + Math.round(t.sim * 100) + "%</div>";
+      }).join("");
+    if (results.length > 1) {
+      info.innerHTML += '<div class="small muted mt-8">（检测到 ' + results.length + " 张脸，显示最大的一张）</div>";
+    }
+  };
+  img.src = url;
+}
+
+$("#btnBuild").addEventListener("click", build);
+$("#btnEval").addEventListener("click", runEval);
+$("#btnPick").addEventListener("click", pickFile);
+$("#fileInput").addEventListener("change", onFile);
+
+// ---------- 全屏摄像头：实时识别 + 拍照录入样本 ----------
+var camStream = null, camTimer = null, camRunning = false;
+// 送检画面最大宽度：640 足够 MTCNN 检测，比 1280 快 2~3 倍
+var CAM_MAX_W = 640;
+// 摄像头引擎：pretrained = 预训练 512 维特征；cnn = 从零训练的分类器
+var camMode = "pretrained";
+var SCRATCH = null;   // 从零 CNN 的状态（来自 /api/pretrained/status 的 scratch 字段）
+
+function camStageShow() {
+  var st = $("#camStage");
+  if (st) st.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+function camStageHide() {
+  var st = $("#camStage");
+  if (st) st.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+function enterFullscreen() {
+  var st = $("#camStage");
+  try {
+    if (st && st.requestFullscreen) {
+      var p = st.requestFullscreen();
+      if (p && p.catch) p.catch(function () { /* 浏览器拒绝就保留 fixed 全屏覆盖 */ });
+    }
+  } catch (e) {}
+}
+function exitFullscreen() {
+  try {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      var p = document.exitFullscreen();
+      if (p && p.catch) p.catch(function () {});
+    }
+  } catch (e) {}
+}
+
+async function camStart() {
+  if (camStream) { camStageShow(); enterFullscreen(); return; }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+    });
+  } catch (e) {
+    $("#camHint").innerHTML = '<div class="notice err">无法打开摄像头：' + esc(e.message) +
+      "<br>请确认浏览器允许摄像头权限（地址栏左侧的摄像头图标）。</div>";
+    return;
+  }
+  var v = $("#camVideo");
+  v.srcObject = camStream;
+  try { await v.play(); } catch (e) {}
+  $("#btnCamStart").disabled = true;
+  $("#btnCamStart").textContent = "摄像头已开启";
+  camStageShow();
+  enterFullscreen();
+  $("#stageBadge").textContent = "识别中…";
+  $("#stageBadge").className = "cam-stage-badge";
+  $("#stageResult").innerHTML = '<span class="spinner"></span> 等待识别…';
+  $("#snapInfo").textContent = "找脸/画框统一由 MTCNN 完成（两种引擎框一致属正常）；检测置信度 ≥ 80% 的人脸都会框出；拍完点主页【重建特征库】，新样本才会参与识别。";
+  camRunning = true;
+  camLoop();
+}
+
+function camStop() {
+  camRunning = false;
+  if (camTimer) { clearTimeout(camTimer); camTimer = null; }
+  if (camStream) {
+    camStream.getTracks().forEach(function (t) { t.stop(); });
+    camStream = null;
+  }
+  var v = $("#camVideo");
+  if (v) v.srcObject = null;
+  var c = $("#camCanvas");
+  if (c) c.getContext("2d").clearRect(0, 0, c.width, c.height);
+  $("#btnCamStart").disabled = false;
+  $("#btnCamStart").textContent = "打开全屏摄像头";
+  $("#btnSnap").disabled = false;
+  camStageHide();
+  exitFullscreen();
+  if ($("#camHint")) $("#camHint").innerHTML = "需要浏览器允许摄像头权限；站在画面中间、光线充足效果最好；按 Esc 或点右上角退出全屏。";
+  $("#stageResult").innerHTML = '<span class="muted small">等待识别…</span>';
+  $("#stageBadge").textContent = "准备中…";
+  $("#stageBadge").className = "cam-stage-badge";
+  $("#snapInfo").textContent = "找脸/画框统一由 MTCNN 完成（两种引擎框一致属正常）；检测置信度 ≥ 80% 的人脸都会框出；拍完点主页【重建特征库】，新样本才会参与识别。";
+}
+
+// 连续识别循环：上一帧处理完就立刻发下一帧，不再固定 sleep 1.2 秒
+async function camLoop() {
+  if (!camRunning || !camStream) return;
+  var ok = await camTick();
+  if (camRunning) camTimer = setTimeout(camLoop, ok ? 40 : 500);
+}
+
+async function camTick() {
+  if (!camRunning || !camStream) return false;
+  var v = $("#camVideo");
+  if (!v || !v.videoWidth) return false;
+  var vw = v.videoWidth, vh = v.videoHeight;
+  // 只把宽 640 的画面发给后端：JPEG 编码、上传、MTCNN 检测都快很多
+  var k = Math.min(1, CAM_MAX_W / vw);
+  var sw = Math.max(1, Math.round(vw * k)), sh = Math.max(1, Math.round(vh * k));
+  var frame = document.createElement("canvas");
+  frame.width = sw; frame.height = sh;
+  frame.getContext("2d").drawImage(v, 0, 0, sw, sh);
+  try {
+    var blob = await new Promise(function (res) { frame.toBlob(res, "image/jpeg", 0.82); });
+    if (!blob || !camStream) return false;
+    var form = new FormData();
+    form.append("file", blob, "cam.jpg");
+    var t0 = performance.now();
+    var mode = camMode;
+    var url = (mode === "cnn")
+      ? "/api/pretrained/scratch/recognize"     // 从零 CNN 分类
+      : "/api/pretrained/recognize";            // 预训练特征 + 余弦相似度
+    var res = await api(url, { method: "POST", body: form });
+    camRender(res.results || [], res.message || null, vw / sw, performance.now() - t0, mode);
+    return true;
+  } catch (e) {
+    // 识别失败（画面没人脸 / 建库中 / CNN 没训练）也要给提示，不能一直转圈
+    camRender([], e.message, 1, null, camMode);
+    return false;
+  }
+}
+
+function camRender(results, errMsg, k, latency, mode) {
+  var isCnn = (mode === "cnn");
+  var v = $("#camVideo");
+  var dc = $("#camCanvas");
+  k = k || 1;
+  if (v && dc) {
+    if (dc.width !== v.videoWidth) { dc.width = v.videoWidth; dc.height = v.videoHeight; }
+    var ctx = dc.getContext("2d");
+    ctx.clearRect(0, 0, dc.width, dc.height);
+    ctx.lineWidth = Math.max(2, dc.width / 240);
+    var fs = Math.round(Math.max(12, dc.width / 42));
+    ctx.font = "600 " + fs + "px 'Microsoft YaHei', sans-serif";
+    ctx.textBaseline = "middle";
+    results.forEach(function (r) {
+      var b = r.box || [0, 0, 0, 0];
+      // box 是 [x, y, w, h]（宽高），不是 [x1, y1, x2, y2]；乘 k 从送检图坐标换回视频像素坐标
+      var x = b[0] * k, y = b[1] * k, w = b[2] * k, h = b[3] * k;
+      var color = r.known ? "#27ae60" : "#f39c12";
+      ctx.strokeStyle = color;
+      ctx.strokeRect(x, y, w, h);
+      // 每张脸框上方写名字 + 相似度/置信度（多张脸时每张都有自己的标签）
+      // 预训练模式：低于阈值显示「陌生人」；CNN 模式是分类器，没有拒识能力，永远给出名字
+      var label = isCnn
+        ? (r.name + " " + Math.round(r.sim * 100) + "%")
+        : (r.known ? (r.name + " " + Math.round(r.sim * 100) + "%") : "陌生人");
+      var pad = Math.max(4, Math.round(dc.width / 500));
+      var tw = ctx.measureText(label).width;
+      var lx = Math.max(0, Math.min(x, dc.width - tw - pad * 2));
+      var ly = Math.max(0, y - fs - pad * 2);
+      ctx.fillStyle = color;
+      ctx.fillRect(lx, ly, tw + pad * 2, fs + pad * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(label, lx + pad, ly + fs / 2 + pad);
+    });
+  }
+  var badge = $("#stageBadge");
+  var box2 = $("#stageResult");
+  if (!results.length) {
+    badge.textContent = "未检测到人脸";
+    badge.className = "cam-stage-badge unknown";
+    box2.innerHTML = '<div class="notice warn">' + esc(errMsg || "画面里没有检测到人脸，靠近一点或换到光线好的地方。") + "</div>";
+    return;
+  }
+  var r0 = results[0];   // 后端按检测置信度降序，第一张就是最清晰的那张脸
+  var simPct = Math.round(r0.sim * 100);
+  var confPct = Math.round((r0.prob || 0) * 100);
+  var extra = results.length > 1 ? "本帧 " + results.length + " 张脸（≥80% 都框出）" : "";
+  if (latency) extra += (extra ? " · " : "") + "延迟 " + Math.round(latency) + "ms";
+
+  if (isCnn) {
+    // 从零 CNN：softmax 分类器，没有「陌生人」概念——画面上永远给一个最像的人
+    var nCls = (SCRATCH && SCRATCH.classes) || 0;
+    var confTxt = Math.round(r0.sim * 100);
+    badge.textContent = "CNN 预测：" + r0.name +
+      (results.length > 1 ? " · 共 " + results.length + " 张脸" : "");
+    badge.className = "cam-stage-badge " + (r0.known ? "known" : "unknown");
+    box2.innerHTML = '<div class="face-name ' + (r0.known ? "known" : "unknown") + '">' + esc(r0.name) + "</div>" +
+      '<div class="small muted">CNN 置信度 ' + confTxt + "%（" + nCls + " 类分类器，无拒识能力）· 检测置信度 " + confPct + "%" +
+      (extra ? " · " + extra : "") + "</div>" +
+      '<div class="sim-bar"><div class="fill' + (r0.known ? "" : " unknown") + '" style="width:' + confTxt + '%"></div></div>' +
+      '<div class="small"><b>TOP3 候选（softmax 概率）：</b>' +
+      (r0.top3 || []).map(function (t, i) {
+        return '<span class="muted">' + (i + 1) + ". " + esc(t.name) + " " + Math.round(t.sim * 100) + "%</span>";
+      }).join("　") + "</div>";
+    return;
+  }
+
+  badge.textContent = (r0.known ? ("已识别：" + r0.name) : "陌生人（不在特征库）") +
+    (results.length > 1 ? " · 共 " + results.length + " 张脸" : "");
+  badge.className = "cam-stage-badge " + (r0.known ? "known" : "unknown");
+  box2.innerHTML = '<div class="face-name ' + (r0.known ? "known" : "unknown") + '">' + esc(r0.name) + "</div>" +
+    '<div class="small muted">相似度 ' + simPct + "%（阈值 " + ((window.LAST_STATUS && window.LAST_STATUS.threshold) || 0.4) + "）· 检测置信度 " + confPct + "%" +
+    (extra ? " · " + extra : "") + "</div>" +
+    '<div class="sim-bar"><div class="fill' + (r0.known ? "" : " unknown") + '" style="width:' + simPct + '%"></div></div>' +
+    '<div class="small"><b>TOP3 候选：</b>' +
+    (r0.top3 || []).map(function (t, i) {
+      return '<span class="muted">' + (i + 1) + ". " + esc(t.name) + " " + Math.round(t.sim * 100) + "%</span>";
+    }).join("　") + "</div>";
+}
+
+// ---------- 卡片⑤：从零训练 CNN 对照组 ----------
+function renderScratch(sc) {
+  if (!sc) return;
+  SCRATCH = sc;
+  var ready = !!sc.ready, training = !!sc.training;
+  var badge = training ? '<span class="badge orange">训练中</span>'
+    : ready ? '<span class="badge green">已训练</span>'
+    : '<span class="badge gray">还没训练</span>';
+  var stEl = $("#scratchState");
+  if (stEl) stEl.innerHTML = badge;
+  $("#scratchAcc").textContent = (sc.val_acc != null) ? (sc.val_acc * 100).toFixed(1) + "%" : "—";
+  $("#scratchSamples").textContent = sc.samples
+    ? ((sc.classes || 0) + " 人 / " + sc.samples + " 张") : "—";
+  $("#scratchParams").textContent = sc.params ? Number(sc.params).toLocaleString() : "—";
+  $("#scratchDevice").textContent = sc.device || "—";
+  var wrap = $("#scratchProgressWrap");
+  if (training) {
+    wrap.classList.remove("hidden");
+    $("#scratchBar").style.width = (sc.progress || 0) + "%";
+    $("#scratchBarText").textContent = (sc.progress || 0) + "%";
+  } else {
+    wrap.classList.add("hidden");
+  }
+  var msgEl = $("#scratchMsg");
+  if (sc.error) {
+    msgEl.innerHTML = '<span style="color:var(--red);">' + esc(sc.error) + "</span>";
+  } else {
+    msgEl.textContent = sc.status || "";
+  }
+  var btn = $("#btnScratchTrain");
+  btn.disabled = training;
+  btn.textContent = training ? "训练中…" : (ready ? "🔁 重新训练" : "🧠 训练从零 CNN");
+
+  // 训练曲线（至少两轮才画）
+  var hist = sc.history || [];
+  var cv = $("#scratchCurve");
+  var cvWrap = $("#scratchCurveWrap");
+  if (cv && cvWrap && hist.length >= 2) {
+    cvWrap.classList.remove("hidden");
+    lineChart(cv, [
+      { label: "验证准确率 %", data: hist.map(function (h) { return h.val_acc * 100; }), color: "#27ae60" },
+      { label: "训练准确率 %", data: hist.map(function (h) { return h.train_acc * 100; }), color: "#2e86de" }
+    ], { height: 200, yMin: 0, yMax: 100,
+         xLabels: hist.map(function (h) { return "第" + h.epoch + "轮"; }) });
+  } else if (cvWrap) {
+    cvWrap.classList.add("hidden");
+  }
+
+  // 引擎按钮：没训练完之前「从零 CNN」不可点
+  $$("[data-engine='cnn']").forEach(function (b) {
+    b.disabled = !ready;
+    b.title = ready ? "" : "先训练从零 CNN";
+  });
+  // 如果正开着从零 CNN 但模型没了（例如重新训练开始），自动退回预训练
+  if (camMode === "cnn" && !ready) setCamMode("pretrained");
+}
+
+function setCamMode(mode) {
+  if (mode === "cnn" && !(SCRATCH && SCRATCH.ready)) {
+    toast("从零 CNN 还没训练，先点卡片⑤的【训练从零 CNN】", "err");
+    return;
+  }
+  camMode = mode;
+  $$("[data-engine]").forEach(function (b) {
+    b.classList.toggle("active", b.getAttribute("data-engine") === mode);
+  });
+  if (camStream) {
+    $("#stageBadge").textContent = (mode === "cnn") ? "从零 CNN 识别中…" : "预训练特征识别中…";
+    $("#stageBadge").className = "cam-stage-badge";
+  }
+}
+
+async function trainScratch() {
+  var btn = $("#btnScratchTrain");
+  btn.disabled = true;
+  try {
+    var r = await api("/api/pretrained/scratch/train", { method: "POST", body: {} });
+    toast(r.message || (r.ok ? "已开始训练" : "正在训练中"), r.ok ? "ok" : "err");
+    if (!pollTimer) pollTimer = setInterval(refresh, 1500);
+    setTimeout(refresh, 600);
+  } catch (e) {
+    toast("训练启动失败：" + e.message, "err");
+    btn.disabled = false;
+  }
+}
+
+async function snapSample() {
+  if (!camStream) { toast("请先打开摄像头", "err"); return; }
+  var name = ($("#collectName").value || "").trim();
+  if (!name) { toast("先输入姓名，再点拍照录入", "err"); $("#collectName").focus(); return; }
+  var v = $("#camVideo");
+  if (!v || !v.videoWidth) { toast("摄像头还没准备好，稍等一下再拍", "err"); return; }
+  var c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  var dataUrl = c.toDataURL("image/jpeg", 0.92);
+  $("#btnSnap").disabled = true;
+  $("#snapInfo").textContent = "保存中…";
+  try {
+    var r = await api("/api/pretrained/collect", { method: "POST", body: { name: name, image: dataUrl } });
+    toast(r.message || "已保存", "ok");
+    $("#snapInfo").innerHTML = "已保存 <b>" + esc(r.file) + "</b>（" + esc(r.name) + " 共 " + r.count +
+      " 张）—— 去主页点【重建特征库】后生效。";
+    refresh();
+  } catch (e) {
+    $("#snapInfo").innerHTML = '<span style="color:#ffb4b4;">' + esc(e.message) + "</span>";
+    toast("保存失败：" + e.message, "err");
+  } finally {
+    $("#btnSnap").disabled = false;
+  }
+}
+
+$("#btnCamStart").addEventListener("click", camStart);
+$("#btnStageClose").addEventListener("click", camStop);
+$("#btnSnap").addEventListener("click", snapSample);
+$("#collectName").addEventListener("keydown", function (e) { if (e.key === "Enter") snapSample(); });
+$("#btnScratchTrain").addEventListener("click", trainScratch);
+$$("[data-engine]").forEach(function (b) {
+  b.addEventListener("click", function () { setCamMode(b.getAttribute("data-engine")); });
+});
+document.addEventListener("fullscreenchange", function () {
+  if (!document.fullscreenElement && camStream) camStop();
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" && camStream && !document.fullscreenElement) camStop();
+});
+document.addEventListener("DOMContentLoaded", refresh);
+</script>
+</body>
+</html>
